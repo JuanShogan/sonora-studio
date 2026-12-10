@@ -26,63 +26,61 @@ export const InstrumentPickerModal: React.FC<InstrumentPickerModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4 backdrop-blur-[3px]"
       onClick={onClose}
     >
       <div
-        className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-[6px] border border-[color:var(--line-strong)] bg-[var(--surface)] shadow-2xl"
+        className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-[22px] border border-[#e6e6e6] bg-white shadow-[var(--shadow-float)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[color:var(--line)] px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-[#f0f0f0] px-6 py-4">
           <div className="flex items-center gap-2.5">
-            <span className="h-2.5 w-2.5 rounded-[2px] bg-[var(--accent)]" />
-            <h3 className="text-sm font-semibold tracking-wide text-[color:var(--ink)]">
-              乐器音色库
+            <span className="syn-brand-pill inline-block h-3 w-3 rounded-full" />
+            <h3 className="font-display text-base font-semibold text-black">
+              模拟乐器音色库
             </h3>
-            <span className="font-mono-num text-[11px] text-[color:var(--dim)]">
-              // {INSTRUMENTS.length} INSTRUMENTS
+            <span className="rounded-full bg-[#f3f3f3] px-2.5 py-0.5 font-mono-num text-[11px] font-medium text-[#666]">
+              {INSTRUMENTS.length} 种离线音色
             </span>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="hw-btn h-7 w-7"
+            className="syn-squircle flex h-8 w-8 items-center justify-center"
             aria-label="关闭"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Category Tabs */}
-        <div className="flex flex-wrap gap-1 border-b border-[color:var(--line)] bg-[var(--bg)] px-5">
+        {/* Category Pill Tabs */}
+        <div className="flex flex-wrap gap-1.5 border-b border-[#f0f0f0] bg-[#fafafa] px-6 py-3">
           <button
             type="button"
             onClick={() => setCategory('all')}
-            className={`relative px-3 py-2 text-xs font-medium transition ${
-              category === 'all' ? 'text-[color:var(--ink)]' : 'text-[color:var(--muted)] hover:text-[color:var(--ink)]'
+            className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+              category === 'all' ? 'bg-black text-white' : 'bg-white text-[#666] hover:text-black'
             }`}
           >
             全部乐器 ({INSTRUMENTS.length})
-            {category === 'all' && <span className="absolute right-0 bottom-0 left-0 h-[2px] bg-[var(--accent)]" />}
           </button>
           {(['modern', 'classical', 'folk'] as InstrumentCategory[]).map((cat) => (
             <button
               key={cat}
               type="button"
               onClick={() => setCategory(cat)}
-              className={`relative px-3 py-2 text-xs font-medium transition ${
-                category === cat ? 'text-[color:var(--ink)]' : 'text-[color:var(--muted)] hover:text-[color:var(--ink)]'
+              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                category === cat ? 'bg-black text-white' : 'bg-white text-[#666] hover:text-black'
               }`}
             >
               {CATEGORY_META[cat].label} ({INSTRUMENTS.filter((i) => i.category === cat).length})
-              {category === cat && <span className="absolute right-0 bottom-0 left-0 h-[2px] bg-[var(--accent)]" />}
             </button>
           ))}
         </div>
 
-        {/* Instrument Grid */}
-        <div className="grid flex-1 grid-cols-1 gap-px overflow-y-auto bg-[var(--line)] sm:grid-cols-2 lg:grid-cols-3">
+        {/* Instrument Bento Grid */}
+        <div className="grid flex-1 grid-cols-1 gap-3 overflow-y-auto bg-[#f6f7f7] p-5 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((inst) => {
             const isSelected = inst.id === currentInstrument;
             const catMeta = CATEGORY_META[inst.category];
@@ -94,24 +92,24 @@ export const InstrumentPickerModal: React.FC<InstrumentPickerModalProps> = ({
                   onSelect(inst.id);
                   onClose();
                 }}
-                className={`group relative flex cursor-pointer flex-col justify-between p-4 transition-colors ${
+                className={`group flex cursor-pointer flex-col justify-between rounded-[16px] border p-4 transition-all ${
                   isSelected
-                    ? 'bg-[var(--surface-2)]'
-                    : 'bg-[var(--surface)] hover:bg-[var(--surface-2)]'
+                    ? 'border-[#76fb91] bg-[#effff2] shadow-sm'
+                    : 'border-[#ececec] bg-white hover:border-black/20 hover:shadow-sm'
                 }`}
               >
-                {isSelected && (
-                  <span className="absolute top-0 bottom-0 left-0 w-[3px] bg-[var(--accent)]" />
-                )}
-
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="flex items-center gap-1.5 text-sm font-semibold text-[color:var(--ink)]">
+                      <div className="flex items-center gap-1.5 text-sm font-semibold text-black">
                         <span>{inst.name}</span>
-                        {isSelected && <Check className="h-3.5 w-3.5 text-[color:var(--accent)]" />}
+                        {isSelected && (
+                          <span className="flex h-4 w-4 items-center justify-center rounded-full bg-black text-[#76fb91]">
+                            <Check className="h-2.5 w-2.5" />
+                          </span>
+                        )}
                       </div>
-                      <div className="font-mono-num text-[10px] text-[color:var(--dim)]">
+                      <div className="font-mono-num text-[11px] text-[#8a8d93]">
                         {inst.englishName}
                       </div>
                     </div>
@@ -122,21 +120,23 @@ export const InstrumentPickerModal: React.FC<InstrumentPickerModalProps> = ({
                         e.stopPropagation();
                         audioEngine.previewInstrumentDemo(inst.id);
                       }}
-                      className="hw-btn h-7 w-7 shrink-0"
+                      className="syn-squircle flex h-8 w-8 shrink-0 items-center justify-center"
                       title="试听音色"
                     >
                       <Volume2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
 
-                  <p className="mt-2.5 text-xs leading-relaxed text-[color:var(--muted)]">
+                  <p className="mt-2.5 text-xs leading-relaxed text-[#666]">
                     {inst.description}
                   </p>
                 </div>
 
-                <div className="mt-3 flex items-center justify-between border-t border-[color:var(--line)] pt-2 font-mono-num text-[10px] text-[color:var(--dim)]">
-                  <span>{catMeta.label}</span>
-                  <span>{inst.isPercussion ? 'PERCUSSION' : `GM ${String(inst.gmProgram).padStart(3, '0')}`}</span>
+                <div className="mt-3 flex items-center justify-between border-t border-black/5 pt-2.5 font-mono-num text-[10px] text-[#8a8d93]">
+                  <span className="rounded-full bg-black/5 px-2 py-0.5 font-medium text-[#4b4d52]">
+                    {catMeta.label}
+                  </span>
+                  <span>{inst.isPercussion ? '打击乐' : `GM ${String(inst.gmProgram).padStart(3, '0')}`}</span>
                 </div>
               </div>
             );

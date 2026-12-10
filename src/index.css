@@ -1,102 +1,33 @@
 @import "tailwindcss";
 
 /* ═══════════════════════════════════════════════════════════
-   SONORA STUDIO — SHOGAN LAB Precision Industrial UI
-   Aligned with SHOGAN LAB v4 tokens (carbon / braun / oscillo)
+   SONORA STUDIO — Synetica Editorial Mint & Monochrome System
+   Alabaster #F6F7F7 · Pure White #FFFFFF · Ink #0A0A0A · Mint #76FB91
    ═══════════════════════════════════════════════════════════ */
 
-:root,
-html[data-theme="carbon"] {
-  color-scheme: dark;
-  --bg: #0c0d0f;
-  --surface: #131518;
-  --surface-2: #1b1d21;
-  --well: #090a0c;
-  --oled: #08090b;
-  --oled-ink: #f2f1ed;
-  --ink: #f2f1ed;
-  --muted: #9a9da4;
-  --dim: #636770;
-  --line: rgba(242, 241, 237, 0.1);
-  --line-strong: rgba(242, 241, 237, 0.22);
-  --accent: #ff4f00;
-  --accent-hi: #ff6b26;
-  --accent-ink: #ffffff;
-  --ok: #22c55e;
-  --danger: #e5484d;
-  --grid-bar: rgba(242, 241, 237, 0.22);
-  --grid-beat: rgba(242, 241, 237, 0.09);
-  --grid-sub: rgba(242, 241, 237, 0.035);
-  --row-black: rgba(0, 0, 0, 0.34);
-  --row-alt: rgba(255, 255, 255, 0.015);
-  --paper-bg: #f5f2ea;
-  --paper-ink: #171719;
-  --paper-muted: #66645e;
-  --paper-line: #d4cfc4;
-}
-
-html[data-theme="braun"] {
+:root {
   color-scheme: light;
-  --bg: #e6e4de;
-  --surface: #efede8;
-  --surface-2: #f8f7f3;
-  --well: #dbd8d0;
-  --oled: #121316;
-  --oled-ink: #f2f1ed;
-  --ink: #151618;
-  --muted: #565960;
-  --dim: #81848c;
-  --line: rgba(21, 22, 24, 0.12);
-  --line-strong: rgba(21, 22, 24, 0.24);
-  --accent: #e04400;
-  --accent-hi: #ff550d;
-  --accent-ink: #ffffff;
-  --ok: #15803d;
-  --danger: #dc2626;
-  --grid-bar: rgba(21, 22, 24, 0.24);
-  --grid-beat: rgba(21, 22, 24, 0.11);
-  --grid-sub: rgba(21, 22, 24, 0.045);
-  --row-black: rgba(21, 22, 24, 0.08);
-  --row-alt: rgba(255, 255, 255, 0.22);
-  --paper-bg: #faf8f3;
-  --paper-ink: #151618;
-  --paper-muted: #5f5d57;
-  --paper-line: #cfcabf;
-}
-
-html[data-theme="oscillo"] {
-  color-scheme: dark;
-  --bg: #070d0a;
-  --surface: #0b1410;
-  --surface-2: #101e18;
-  --well: #040907;
-  --oled: #030705;
-  --oled-ink: #dff7ea;
-  --ink: #dff7ea;
-  --muted: #7ba892;
-  --dim: #4c705f;
-  --line: rgba(46, 229, 157, 0.16);
-  --line-strong: rgba(46, 229, 157, 0.34);
-  --accent: #14b875;
-  --accent-hi: #2ee59d;
-  --accent-ink: #04150c;
-  --ok: #4ade80;
-  --danger: #f87171;
-  --grid-bar: rgba(46, 229, 157, 0.28);
-  --grid-beat: rgba(46, 229, 157, 0.11);
-  --grid-sub: rgba(46, 229, 157, 0.04);
-  --row-black: rgba(0, 0, 0, 0.38);
-  --row-alt: rgba(46, 229, 157, 0.02);
-  --paper-bg: #f3f5f1;
-  --paper-ink: #101c16;
-  --paper-muted: #4b6156;
-  --paper-line: #c7d4cc;
+  --canvas: #f5f6f6;
+  --card: #ffffff;
+  --recessed: #efefef;
+  --recessed-2: #f6f6f6;
+  --ink: #0a0a0a;
+  --ink-2: #4b4d52;
+  --muted: #8a8d93;
+  --line: #ebebeb;
+  --line-strong: #d8d8d8;
+  --mint: #76fb91;
+  --mint-soft: #e2ffe8;
+  --mint-deep: #16a34a;
+  --danger: #e5484d;
+  --shadow-card: 0 4px 24px rgba(0, 0, 0, 0.032), 0 1px 2px rgba(0, 0, 0, 0.02);
+  --shadow-float: 0 12px 36px rgba(0, 0, 0, 0.08), 0 2px 6px rgba(0, 0, 0, 0.03);
 }
 
 @layer base {
   * {
     scrollbar-width: thin;
-    scrollbar-color: var(--line-strong) transparent;
+    scrollbar-color: #d4d4d8 transparent;
   }
 
   *::-webkit-scrollbar {
@@ -109,22 +40,31 @@ html[data-theme="oscillo"] {
   }
 
   *::-webkit-scrollbar-thumb {
-    background: var(--line-strong);
-    border-radius: 2px;
+    background: #d4d4d8;
+    border-radius: 999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: #a1a1aa;
   }
 
   body {
-    background: var(--bg);
+    background: var(--canvas);
     color: var(--ink);
-    font-family: "Inter", "SF Pro Display", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    font-family: "Outfit", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-font-smoothing: antialiased;
     overflow: hidden;
   }
 
   ::selection {
-    background: color-mix(in srgb, var(--accent) 30%, transparent);
-    color: var(--ink);
+    background: #76fb91;
+    color: #000000;
   }
+}
+
+.font-display {
+  font-family: "Outfit", "PingFang SC", "Microsoft YaHei", sans-serif;
+  letter-spacing: -0.02em;
 }
 
 .font-music-serif {
@@ -132,12 +72,97 @@ html[data-theme="oscillo"] {
 }
 
 .font-mono-num {
-  font-family: "JetBrains Mono", "SF Mono", Consolas, ui-monospace, monospace;
+  font-family: "Outfit", ui-sans-serif, system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom hardware fader sliders (replaces default browser blue/orange circles) */
-input[type="range"].hw-fader {
+/* Synetica Bento Card */
+.syn-card {
+  background: var(--card);
+  border-radius: 20px;
+  box-shadow: var(--shadow-card);
+  border: 1px solid rgba(0, 0, 0, 0.04);
+}
+
+/* Signature Frosted Mint Insight Card */
+.syn-mint-hero {
+  background:
+    radial-gradient(circle at 72% 28%, rgba(118, 251, 145, 0.92) 0%, rgba(118, 251, 145, 0.45) 42%, rgba(235, 255, 240, 0.85) 78%, rgba(255, 255, 255, 0.96) 100%),
+    #ffffff;
+  border: 1px solid rgba(118, 251, 145, 0.48);
+  border-radius: 18px;
+  box-shadow: 0 10px 30px rgba(118, 251, 145, 0.16), 0 2px 6px rgba(0, 0, 0, 0.03);
+}
+
+/* Signature Brand Mint Pill */
+.syn-brand-pill {
+  background: radial-gradient(circle at 30% 30%, #9dffb1 0%, #76fb91 58%, #5ce87a 100%);
+  box-shadow: 0 2px 10px rgba(118, 251, 145, 0.35);
+}
+
+/* Clean pill & squircle buttons */
+.syn-pill-black {
+  background: #0a0a0a;
+  color: #ffffff;
+  border-radius: 9999px;
+  font-weight: 500;
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+
+.syn-pill-black:hover:not(:disabled) {
+  background: #222226;
+}
+
+.syn-pill-black:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.syn-squircle {
+  background: #ffffff;
+  color: #0a0a0a;
+  border: 1px solid #eaeaea;
+  border-radius: 10px;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+}
+
+.syn-squircle:hover:not(:disabled) {
+  border-color: #cfcfcf;
+  background: #fafafa;
+}
+
+.syn-squircle:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.syn-chip {
+  background: #f5f5f5;
+  color: #18181b;
+  border: 1px solid #ebebeb;
+  border-radius: 10px;
+  transition: all 0.15s ease;
+}
+
+.syn-chip:hover {
+  background: #ececec;
+  border-color: #d8d8d8;
+}
+
+/* Swiss Barcode Ruler Track Background */
+.syn-barcode-track {
+  background-image: repeating-linear-gradient(
+    to right,
+    rgba(0, 0, 0, 0.14) 0px,
+    rgba(0, 0, 0, 0.14) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+  background-color: #f0f0f0;
+  border-radius: 3px;
+}
+
+/* Crisp Minimal Slider (Synetica style) */
+input[type="range"].syn-slider {
   -webkit-appearance: none;
   appearance: none;
   background: transparent;
@@ -145,100 +170,61 @@ input[type="range"].hw-fader {
   height: 16px;
 }
 
-input[type="range"].hw-fader::-webkit-slider-runnable-track {
-  height: 3px;
-  background: var(--line-strong);
-  border-radius: 1px;
+input[type="range"].syn-slider::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 999px;
+  background-image: repeating-linear-gradient(
+    to right,
+    rgba(0, 0, 0, 0.15) 0px,
+    rgba(0, 0, 0, 0.15) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+  background-color: #ececec;
 }
 
-input[type="range"].hw-fader::-webkit-slider-thumb {
+input[type="range"].syn-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 9px;
-  height: 14px;
-  margin-top: -5.5px;
-  border-radius: 1.5px;
-  background: var(--ink);
-  border: 1px solid var(--bg);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
-  transition: background 0.15s ease, transform 0.1s ease;
+  width: 12px;
+  height: 12px;
+  margin-top: -3.5px;
+  border-radius: 999px;
+  background: #0a0a0a;
+  border: 2px solid #76fb91;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+  transition: transform 0.12s ease;
 }
 
-input[type="range"].hw-fader:hover::-webkit-slider-thumb {
-  background: var(--accent);
+input[type="range"].syn-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.15);
 }
 
-input[type="range"].hw-fader::-moz-range-track {
-  height: 3px;
-  background: var(--line-strong);
-  border-radius: 1px;
+input[type="range"].syn-slider::-moz-range-track {
+  height: 5px;
+  border-radius: 999px;
+  background-color: #ececec;
 }
 
-input[type="range"].hw-fader::-moz-range-thumb {
-  width: 9px;
-  height: 14px;
-  border-radius: 1.5px;
-  background: var(--ink);
-  border: 1px solid var(--bg);
+input[type="range"].syn-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #0a0a0a;
+  border: 2px solid #76fb91;
 }
 
-/* Hardware flat switch */
-.hw-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border: 1px solid var(--line-strong);
-  background: var(--surface-2);
-  color: var(--ink);
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: 500;
-  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
-}
-
-.hw-btn:hover:not(:disabled) {
-  border-color: var(--ink);
-}
-
-.hw-btn:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-
-.hw-btn-accent {
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: 600;
-  transition: background 0.14s ease, border-color 0.14s ease;
-}
-
-.hw-btn-accent:hover:not(:disabled) {
-  background: var(--accent-hi);
-  border-color: var(--accent-hi);
-}
-
-/* Recessed OLED display well */
-.hw-oled {
-  background: var(--oled);
-  color: var(--oled-ink);
-  border: 1px solid var(--line-strong);
-  border-radius: 4px;
-  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.55);
-}
-
-/* Crisp hardware select */
-.hw-select {
-  background: var(--surface-2);
-  color: var(--ink);
-  border: 1px solid var(--line-strong);
-  border-radius: 3px;
+.syn-select {
+  background: #f3f3f3;
+  color: #0a0a0a;
+  border: 1px solid #e6e6e6;
+  border-radius: 10px;
   outline: none;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-.hw-select:focus {
-  border-color: var(--accent);
+.syn-select:hover,
+.syn-select:focus {
+  border-color: #0a0a0a;
+  background: #ffffff;
 }

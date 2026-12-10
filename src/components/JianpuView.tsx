@@ -162,20 +162,25 @@ export const JianpuView: React.FC<JianpuViewProps> = ({
   if (!activeTrack) return null;
 
   return (
-    <div className="flex h-full flex-col bg-[var(--well)]">
+    <div className="flex h-full flex-col bg-white">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f0f0f0] bg-white px-4 py-2.5 text-xs">
         <div className="flex flex-wrap items-center gap-1.5">
           {project.tracks.map((tr) => (
             <button
               key={tr.id}
               type="button"
               onClick={() => onSelectTrack(tr.id)}
-              className={`hw-btn h-6 px-2 text-[11px] ${
-                tr.id === activeTrack.id ? '!border-[color:var(--accent)] !text-[color:var(--ink)]' : 'text-[color:var(--muted)]'
+              className={`flex h-7 items-center gap-1.5 rounded-full px-3 text-[11px] font-medium transition ${
+                tr.id === activeTrack.id
+                  ? 'bg-black text-white'
+                  : 'bg-[#f4f4f4] text-[#52525b] hover:bg-[#eaeaea] hover:text-black'
               }`}
             >
-              <span className="h-2 w-2 rounded-[1px]" style={{ backgroundColor: tr.color }} />
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: tr.id === activeTrack.id ? '#76fb91' : tr.color }}
+              />
               <span className="max-w-[120px] truncate">{tr.name}</span>
             </button>
           ))}
@@ -185,7 +190,7 @@ export const JianpuView: React.FC<JianpuViewProps> = ({
           <select
             value={barsPerRow}
             onChange={(e) => setBarsPerRow(Number(e.target.value) as 2 | 4)}
-            className="hw-select h-6 px-2 text-[11px]"
+            className="syn-select h-7 px-2 text-[11px]"
           >
             <option value={4}>4 小节 / 行</option>
             <option value={2}>2 小节 / 行</option>
@@ -194,16 +199,16 @@ export const JianpuView: React.FC<JianpuViewProps> = ({
           <button
             type="button"
             onClick={() => setPaperTheme((v) => !v)}
-            className="hw-btn h-6 px-2 text-[11px]"
+            className="syn-chip flex h-7 items-center gap-1 px-2.5 text-[11px]"
           >
             {paperTheme ? <Moon className="h-3 w-3" /> : <Sun className="h-3 w-3" />}
-            <span>{paperTheme ? '机身底' : '宣纸底'}</span>
+            <span>{paperTheme ? '反白谱' : '白底谱'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => window.print()}
-            className="hw-btn h-6 px-2 text-[11px]"
+            className="syn-chip flex h-7 items-center gap-1 px-2.5 text-[11px]"
             title="打印简谱"
           >
             <Printer className="h-3 w-3" />
@@ -212,27 +217,24 @@ export const JianpuView: React.FC<JianpuViewProps> = ({
         </div>
       </div>
 
-      {/* Editorial Archival Sheet Canvas */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+      {/* Editorial Clean Sheet Canvas */}
+      <div className="flex-1 overflow-y-auto bg-[#fafafa] p-4 sm:p-6">
         <div
-          className="mx-auto max-w-5xl rounded-[4px] border p-6 sm:p-8 shadow-md transition-colors"
-          style={{
-            backgroundColor: paperTheme ? 'var(--paper-bg)' : 'var(--surface)',
-            borderColor: paperTheme ? 'var(--paper-line)' : 'var(--line-strong)',
-            color: paperTheme ? 'var(--paper-ink)' : 'var(--ink)',
-          }}
+          className={`mx-auto max-w-5xl rounded-[18px] border p-6 sm:p-8 transition-colors ${
+            paperTheme
+              ? 'border-[#eaeaea] bg-white text-[#0a0a0a] shadow-[var(--shadow-card)]'
+              : 'border-[#27272a] bg-[#111113] text-[#f5f5f5]'
+          }`}
         >
           {/* Classic Engraved Sheet Header */}
           <div className="mb-6 text-center">
             <h2 className="font-music-serif text-2xl font-bold tracking-wide">{project.title}</h2>
             <div
-              className="mt-4 flex flex-wrap items-center justify-between border-b pb-2.5 text-sm font-medium"
-              style={{
-                borderColor: paperTheme ? 'var(--paper-line)' : 'var(--line-strong)',
-                color: paperTheme ? 'var(--paper-muted)' : 'var(--muted)',
-              }}
+              className={`mt-4 flex flex-wrap items-center justify-between border-b pb-2.5 text-sm font-medium ${
+                paperTheme ? 'border-[#ebebeb] text-[#666]' : 'border-[#2a2a2e] text-[#a1a1aa]'
+              }`}
             >
-              <div className="flex items-center gap-4 font-music-serif" style={{ color: paperTheme ? 'var(--paper-ink)' : 'var(--ink)' }}>
+              <div className={`flex items-center gap-4 font-music-serif ${paperTheme ? 'text-black' : 'text-white'}`}>
                 <span className="text-base font-bold">{keyInfo.jianpuLabel}</span>
                 <span>
                   {numerator}/{denominator}
@@ -265,27 +267,23 @@ export const JianpuView: React.FC<JianpuViewProps> = ({
                   className={`relative flex min-h-[76px] cursor-pointer items-center justify-around px-2.5 py-2 transition ${
                     isRowStart
                       ? paperTheme
-                        ? 'border-l-2 border-[#2a2926]'
-                        : 'border-l-2 border-[color:var(--line-strong)]'
+                        ? 'border-l-2 border-black'
+                        : 'border-l-2 border-white/60'
                       : ''
                   } ${
                     isLastBar
                       ? paperTheme
-                        ? 'border-r-4 border-double border-[#1c1b19]'
-                        : 'border-r-4 border-double border-[color:var(--ink)]'
+                        ? 'border-r-4 border-double border-black'
+                        : 'border-r-4 border-double border-white/80'
                       : paperTheme
-                        ? 'border-r border-[#b5afa2]'
-                        : 'border-r border-[color:var(--line-strong)]'
+                        ? 'border-r border-[#d4d4d8]'
+                        : 'border-r border-white/20'
                   }`}
                   style={{
-                    backgroundColor: isCurrentBar
-                      ? 'color-mix(in srgb, var(--accent) 12%, transparent)'
-                      : undefined,
+                    backgroundColor: isCurrentBar ? 'rgba(118, 251, 145, 0.22)' : undefined,
                   }}
                 >
-                  <span
-                    className="absolute top-0.5 left-1.5 font-mono-num text-[9px] opacity-45"
-                  >
+                  <span className="absolute top-0.5 left-1.5 font-mono-num text-[9px] opacity-40">
                     {m.index + 1}
                   </span>
 
@@ -312,16 +310,16 @@ export const JianpuView: React.FC<JianpuViewProps> = ({
                             );
                           }
                         }}
-                        className="flex items-center gap-1 rounded-[2px] px-1 py-0.5 transition"
+                        className="flex items-center gap-1 rounded-[8px] px-1.5 py-0.5 transition"
                         style={
                           isActive
-                            ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
+                            ? { backgroundColor: '#76fb91', color: '#000000' }
                             : undefined
                         }
                       >
                         <div className="flex flex-col items-center leading-none">
                           {tok.isRest ? (
-                            <span className="font-music-serif text-xl font-bold opacity-50">0</span>
+                            <span className="font-music-serif text-xl font-bold opacity-40">0</span>
                           ) : isPercussion ? (
                             <div className="flex flex-col items-center">
                               <span className="text-[9px] opacity-70">
@@ -382,7 +380,7 @@ export const JianpuView: React.FC<JianpuViewProps> = ({
                         {tok.dotted && <span className="text-base font-bold leading-none">·</span>}
 
                         {tok.dashes > 0 && (
-                          <div className="flex items-center gap-1.5 pl-1 font-bold opacity-80">
+                          <div className="flex items-center gap-1.5 pl-1 font-bold opacity-75">
                             {Array.from({ length: tok.dashes }).map((_, di) => (
                               <span key={di}>–</span>
                             ))}

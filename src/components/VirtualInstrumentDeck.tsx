@@ -217,31 +217,31 @@ export const VirtualInstrumentDeck: React.FC<VirtualInstrumentDeckProps> = ({
   if (!track || !instDef) return null;
 
   return (
-    <div className="shrink-0 border-t border-[color:var(--line-strong)] bg-[var(--surface)]">
+    <div className="syn-card shrink-0 overflow-hidden">
       {/* Deck Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--line)] px-3 py-1.5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f0f0f0] px-4 py-2 text-xs">
         <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={() => setCollapsed((c) => !c)}
-            className="flex items-center gap-1.5 font-mono-num text-[11px] font-semibold tracking-wider text-[color:var(--ink)] uppercase hover:text-[color:var(--accent)]"
+            className="flex items-center gap-1.5 font-semibold text-black hover:opacity-75"
           >
             {collapsed ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-            <span>演奏台</span>
+            <span>虚拟演奏台</span>
           </button>
 
-          <span className="flex items-center gap-1.5 rounded-[3px] border border-[color:var(--line)] bg-[var(--bg)] px-2 py-0.5 text-[11px] text-[color:var(--muted)]">
-            <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: track.color }} />
-            <span className="text-[color:var(--ink)]">{instDef.name}</span>
+          <span className="flex items-center gap-1.5 rounded-full bg-[#f3f3f3] px-2.5 py-0.5 text-[11px] font-medium text-[#18181b]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#76fb91]" />
+            <span>{instDef.name}</span>
           </span>
 
           {!isPercussion && (
-            <div className="flex items-center gap-0.5">
+            <div className="flex items-center rounded-full bg-[#f2f2f2] p-0.5 text-[11px]">
               <button
                 type="button"
                 onClick={() => setSurfaceOverride('keyboard')}
-                className={`hw-btn h-6 px-2 text-[11px] ${
-                  activeSurface === 'keyboard' ? '!border-[color:var(--accent)] !text-[color:var(--accent)]' : 'text-[color:var(--muted)]'
+                className={`flex items-center gap-1 rounded-full px-2.5 py-0.5 font-medium transition ${
+                  activeSurface === 'keyboard' ? 'bg-black text-white' : 'text-[#666] hover:text-black'
                 }`}
               >
                 <Keyboard className="h-3 w-3" />
@@ -251,8 +251,8 @@ export const VirtualInstrumentDeck: React.FC<VirtualInstrumentDeckProps> = ({
                 <button
                   type="button"
                   onClick={() => setSurfaceOverride('strings')}
-                  className={`hw-btn h-6 px-2 text-[11px] ${
-                    activeSurface === 'strings' ? '!border-[color:var(--accent)] !text-[color:var(--accent)]' : 'text-[color:var(--muted)]'
+                  className={`flex items-center gap-1 rounded-full px-2.5 py-0.5 font-medium transition ${
+                    activeSurface === 'strings' ? 'bg-black text-white' : 'text-[#666] hover:text-black'
                   }`}
                 >
                   <Sparkles className="h-3 w-3" />
@@ -265,20 +265,20 @@ export const VirtualInstrumentDeck: React.FC<VirtualInstrumentDeckProps> = ({
 
         <div className="flex items-center gap-2">
           {!isPercussion && activeSurface === 'keyboard' && (
-            <div className="flex items-center gap-1 rounded-[3px] border border-[color:var(--line-strong)] bg-[var(--bg)] px-1.5 py-0.5 font-mono-num text-[11px] text-[color:var(--muted)]">
-              <span>OCT</span>
+            <div className="flex items-center gap-1 rounded-[9px] border border-[#e8e8e8] bg-[#f8f8f8] px-2 py-0.5 font-mono-num text-[11px] text-[#666]">
+              <span>八度</span>
               <button
                 type="button"
                 onClick={() => setOctaveBase((b) => Math.max(24, b - 12))}
-                className="px-1 text-[color:var(--ink)] hover:text-[color:var(--accent)]"
+                className="px-1 text-black hover:opacity-60"
               >
                 −
               </button>
-              <span className="text-[color:var(--ink)]">{midiToNoteName(octaveBase)}</span>
+              <span className="font-semibold text-black">{midiToNoteName(octaveBase)}</span>
               <button
                 type="button"
                 onClick={() => setOctaveBase((b) => Math.min(72, b + 12))}
-                className="px-1 text-[color:var(--ink)] hover:text-[color:var(--accent)]"
+                className="px-1 text-black hover:opacity-60"
               >
                 +
               </button>
@@ -288,27 +288,26 @@ export const VirtualInstrumentDeck: React.FC<VirtualInstrumentDeckProps> = ({
           <button
             type="button"
             onClick={onToggleRecord}
-            className={`hw-btn h-6 px-2.5 text-[11px] ${
-              isRecording ? '!border-[color:var(--danger)] !bg-[var(--danger)] !text-white' : ''
+            className={`flex h-7 items-center gap-1.5 rounded-full px-3 text-[11px] font-medium transition ${
+              isRecording
+                ? 'bg-[#ef4444] text-white'
+                : 'border border-[#e6e6e6] bg-white text-black hover:bg-[#f5f5f5]'
             }`}
             title="开启后弹奏的每个音符将实时录入当前乐器轨"
           >
-            <Circle className={`h-2 w-2 ${isRecording ? 'fill-white text-white' : 'fill-[var(--danger)] text-[color:var(--danger)]'}`} />
-            <span>{isRecording ? 'REC 中' : '弹奏录谱'}</span>
+            <Circle className={`h-2 w-2 ${isRecording ? 'fill-white text-white' : 'fill-[#ef4444] text-[#ef4444]'}`} />
+            <span>{isRecording ? '录谱中...' : '弹奏录谱'}</span>
           </button>
 
-          <span className="hidden font-mono-num text-[10px] text-[color:var(--dim)] xl:inline">
-            KBD: {isPercussion ? 'Z–M / ,' : 'Z–M · Q–I'}
+          <span className="hidden font-mono-num text-[10px] text-[#8a8d93] xl:inline">
+            键盘 {isPercussion ? 'Z–M / ,' : 'Z–M · Q–I'}
           </span>
         </div>
       </div>
 
-      {/* Recessed Hardware Playing Surface */}
+      {/* Clean Playing Surface */}
       {!collapsed && (
-        <div
-          className="h-[136px] select-none bg-[var(--well)] px-3 py-2"
-          style={{ boxShadow: 'inset 0 2px 6px rgba(0,0,0,0.35)' }}
-        >
+        <div className="h-[132px] select-none bg-[#fafafa] px-3.5 py-2.5">
           {activeSurface === 'drums' ? (
             <div className="grid h-full grid-cols-4 gap-2 sm:grid-cols-8">
               {drumPads.map((pad) => {
@@ -320,21 +319,20 @@ export const VirtualInstrumentDeck: React.FC<VirtualInstrumentDeckProps> = ({
                     onPointerDown={() => triggerNoteDown(pad.midi, `pad_${pad.midi}`)}
                     onPointerUp={() => triggerNoteUp(pad.midi, `pad_${pad.midi}`)}
                     onPointerLeave={() => triggerNoteUp(pad.midi, `pad_${pad.midi}`)}
-                    className="relative flex flex-col items-center justify-center rounded-[4px] border text-center transition-transform active:scale-[0.98]"
-                    style={{
-                      backgroundColor: isHit ? 'var(--accent)' : 'var(--surface-2)',
-                      borderColor: isHit ? 'var(--accent)' : 'var(--line-strong)',
-                      color: isHit ? 'var(--accent-ink)' : 'var(--ink)',
-                    }}
+                    className={`relative flex flex-col items-center justify-center rounded-[12px] border text-center transition-all active:scale-[0.97] ${
+                      isHit
+                        ? 'border-black bg-black text-white shadow-md'
+                        : 'border-[#e8e8e8] bg-white text-black hover:border-black/30 hover:bg-[#f4fff6]'
+                    }`}
                   >
                     <span
                       className="absolute top-2 left-2 h-1.5 w-1.5 rounded-full"
-                      style={{ backgroundColor: isHit ? 'var(--accent-ink)' : pad.color }}
+                      style={{ backgroundColor: isHit ? '#76fb91' : '#d4d4d8' }}
                     />
-                    <Disc className="mb-1 h-4 w-4 opacity-70" />
+                    <Disc className={`mb-1 h-4 w-4 ${isHit ? 'text-[#76fb91]' : 'text-[#73767d]'}`} />
                     <span className="text-xs font-semibold">{pad.shortName}</span>
-                    <span className="mt-0.5 text-[10px] opacity-65">{pad.name.split(' ')[0]}</span>
-                    <span className="absolute top-1.5 right-2 font-mono-num text-[9px] opacity-55">
+                    <span className="mt-0.5 text-[10px] opacity-60">{pad.name.split(' ')[0]}</span>
+                    <span className="absolute top-1.5 right-2 font-mono-num text-[9px] opacity-50">
                       {pad.keyHint}
                     </span>
                   </button>
@@ -343,8 +341,7 @@ export const VirtualInstrumentDeck: React.FC<VirtualInstrumentDeckProps> = ({
             </div>
           ) : activeSurface === 'strings' && instDef.defaultStrings ? (
             <div
-              className="relative flex h-full flex-col overflow-hidden rounded-[4px] border border-[#4a3728] bg-[#1e1712] px-4 py-1"
-              style={{ boxShadow: 'inset 0 2px 8px rgba(0,0,0,0.6)' }}
+              className="relative flex h-full flex-col overflow-hidden rounded-[14px] border border-[#cdeed4] bg-gradient-to-r from-[#f7fcf8] via-[#eefbf1] to-[#f7fcf8] px-4 py-1.5"
               onPointerUp={() => {
                 isStrummingRef.current = false;
                 lastStrumIdxRef.current = -1;
@@ -354,10 +351,12 @@ export const VirtualInstrumentDeck: React.FC<VirtualInstrumentDeckProps> = ({
                 lastStrumIdxRef.current = -1;
               }}
             >
-              <div className="pointer-events-none mb-0.5 flex shrink-0 items-center justify-between text-[10px] text-[#c9b7a2]">
-                <span className="font-mono-num tracking-wider uppercase opacity-70">STRINGS // GLISSANDO</span>
-                <span className="flex items-center gap-1 opacity-80">
-                  <Music2 className="h-3 w-3" />
+              <div className="pointer-events-none mb-0.5 flex shrink-0 items-center justify-between text-[10px] text-[#4b5563]">
+                <span className="font-mono-num font-medium tracking-wider uppercase text-black/55">
+                  STRINGS · GLISSANDO
+                </span>
+                <span className="flex items-center gap-1">
+                  <Music2 className="h-3 w-3 text-[#16a34a]" />
                   <span>按住鼠标上下滑动即可扫弦 / 古筝刮奏</span>
                 </span>
               </div>
@@ -389,16 +388,17 @@ export const VirtualInstrumentDeck: React.FC<VirtualInstrumentDeckProps> = ({
                         }}
                         className="group relative flex flex-1 cursor-pointer items-center"
                       >
-                        <span className="w-16 shrink-0 font-mono-num text-[10px] text-[#c9b7a2]/80">
+                        <span className="w-16 shrink-0 font-mono-num text-[10px] font-medium text-[#52525b]">
                           {midiToNoteName(midi)} ({jp.accidental}
                           {jp.degree})
                         </span>
                         <div className="relative flex-1">
                           <div
-                            className="w-full transition-all"
+                            className="w-full rounded-full transition-all"
                             style={{
                               height: isActive ? '2.5px' : '1px',
-                              backgroundColor: isActive ? 'var(--accent)' : 'rgba(229, 212, 188, 0.42)',
+                              backgroundColor: isActive ? '#16a34a' : 'rgba(10, 10, 10, 0.22)',
+                              boxShadow: isActive ? '0 0 8px rgba(118, 251, 145, 0.9)' : undefined,
                             }}
                           />
                         </div>
@@ -408,8 +408,8 @@ export const VirtualInstrumentDeck: React.FC<VirtualInstrumentDeckProps> = ({
               </div>
             </div>
           ) : (
-            /* Tactile Flat Hardware 3-Octave Keybed */
-            <div className="relative h-full w-full overflow-hidden rounded-[3px] border border-[color:var(--line-strong)] bg-[#0c0d0f]">
+            /* Crisp Minimalist 3-Octave White & Jet-Black Keybed with Mint Active Glow */
+            <div className="relative h-full w-full overflow-hidden rounded-[12px] border border-[#e5e5e5] bg-white">
               <div className="flex h-full w-full">
                 {pianoKeys.whites.map((k) => {
                   const isActive = activeSet.has(k.midi);
@@ -422,18 +422,18 @@ export const VirtualInstrumentDeck: React.FC<VirtualInstrumentDeckProps> = ({
                       onPointerDown={() => triggerNoteDown(k.midi, `mouse_${k.midi}`)}
                       onPointerUp={() => triggerNoteUp(k.midi, `mouse_${k.midi}`)}
                       onPointerLeave={() => triggerNoteUp(k.midi, `mouse_${k.midi}`)}
-                      className="relative flex h-full flex-1 flex-col items-center justify-end border-r border-black/20 pb-1.5 transition-colors last:border-r-0"
+                      className="relative flex h-full flex-1 flex-col items-center justify-end border-r border-[#ebebeb] pb-1.5 transition-colors last:border-r-0 hover:bg-[#f4fff6]"
                       style={{
-                        backgroundColor: isActive ? 'var(--accent)' : '#efede6',
-                        color: isActive ? 'var(--accent-ink)' : '#232529',
+                        backgroundColor: isActive ? '#76fb91' : '#ffffff',
+                        color: '#0a0a0a',
                       }}
                     >
                       {k.keyCap && (
-                        <span className="mb-0.5 font-mono-num text-[9px] font-bold opacity-55">
+                        <span className="mb-0.5 font-mono-num text-[9px] font-semibold text-[#8a8d93]">
                           {k.keyCap}
                         </span>
                       )}
-                      <span className={`font-mono-num text-[9px] ${isC ? 'font-bold' : 'opacity-65'}`}>
+                      <span className={`font-mono-num text-[9px] ${isC ? 'font-bold text-black' : 'text-[#73767d]'}`}>
                         {isC ? midiToNoteName(k.midi) : `${jp.accidental}${jp.degree}`}
                       </span>
                     </button>
@@ -459,15 +459,16 @@ export const VirtualInstrumentDeck: React.FC<VirtualInstrumentDeckProps> = ({
                       triggerNoteUp(k.midi, `mouse_${k.midi}`);
                     }}
                     onPointerLeave={() => triggerNoteUp(k.midi, `mouse_${k.midi}`)}
-                    className="absolute top-0 z-10 flex h-[59%] flex-col items-center justify-end rounded-b-[2px] border border-black/80 pb-1.5 shadow-sm transition-colors"
+                    className="absolute top-0 z-10 flex h-[58%] flex-col items-center justify-end rounded-b-[6px] pb-1.5 shadow-sm transition-colors"
                     style={{
                       left: `${leftPct}%`,
                       width: `${widthPct}%`,
-                      backgroundColor: isActive ? 'var(--accent)' : '#1a1c20',
-                      color: isActive ? 'var(--accent-ink)' : '#8d9098',
+                      backgroundColor: isActive ? '#76fb91' : '#141417',
+                      color: isActive ? '#000000' : '#a1a1aa',
+                      border: isActive ? '1px solid #000000' : '1px solid #000000',
                     }}
                   >
-                    {k.keyCap && <span className="font-mono-num text-[8.5px] font-bold">{k.keyCap}</span>}
+                    {k.keyCap && <span className="font-mono-num text-[8.5px] font-semibold">{k.keyCap}</span>}
                   </button>
                 );
               })}
