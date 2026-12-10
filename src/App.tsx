@@ -24,6 +24,7 @@ import {
   Undo2,
   Volume2,
   VolumeX,
+  X,
   Wand2,
 } from 'lucide-react';
 import { audioEngine, PlaybackStateSnapshot } from './audio/audioEngine';
@@ -37,6 +38,7 @@ import { StaffView } from './components/StaffView';
 import { TabView } from './components/TabView';
 import { VirtualInstrumentDeck } from './components/VirtualInstrumentDeck';
 import { INSTRUMENT_MAP } from './data/instruments';
+import { useViewportMode } from './hooks/useViewportMode';
 import { cloneProject, PRESET_SCORES } from './data/presets';
 import { InstrumentId, NoteEvent, ScoreProject, ScoreViewTab, Track } from './types/music';
 import { analyzeProjectChords } from './utils/chordAnalysis';
@@ -54,6 +56,13 @@ import {
 import { triggerBlobDownload } from './utils/wavEncoder';
 
 const TRACK_COLORS = ['#111111', '#16a34a', '#3f3f46', '#0f766e', '#52525b', '#27272a', '#15803d', '#71717a'];
+
+const VIEW_TAB_ITEMS: { id: ScoreViewTab; label: string }[] = [
+  { id: 'pianoroll', label: '钢琴卷帘' },
+  { id: 'jianpu', label: '简谱' },
+  { id: 'staff', label: '五线谱' },
+  { id: 'tab', label: '六线谱' },
+];
 
 function BrandSparkleIcon({ className = 'h-3.5 w-3.5' }: { className?: string }) {
   return (
@@ -89,6 +98,9 @@ export default function App() {
   const [isExportingWav, setIsExportingWav] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
+  const viewportMode = useViewportMode();
+  const isCompact = viewportMode === 'compact';
 
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -117,6 +129,10 @@ export default function App() {
   }, [masterVol]);
 
   useEffect(() => audioEngine.subscribe(setPlayback), []);
+
+  useEffect(() => {
+    if (!isCompact) setMobilePanelOpen(false);
+  }, [isCompact]);
 
   const mutateProject = useCallback((updater: (prev: ScoreProject) => ScoreProject, recordHistory = true) => {
     setProject((prev) => {
@@ -894,8 +910,34 @@ export default function App() {
         </div>
       </section>
 
+      {isCompact && (
+        <div className="flex shrink-0 gap-1 px-3 pb-2">
+          {VIEW_TAB_ITEMS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveTab(item.id)}
+              className={`flex-1 rounded-[10px] border px-1.5 py-1.5 text-[11px] font-medium transition ${
+                activeTab === item.id
+                  ? 'border-[#76fb91] bg-[#76fb91] text-black shadow-[0_2px_8px_rgba(118,251,145,0.35)]'
+                  : 'border-[#ececec] bg-white text-[#6b6e74] active:bg-[#f5f5f5]'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* ═══════════ Asymmetric 72/28 Bento Workspace ═══════════ */}
       <div className="flex min-h-0 flex-1 gap-3.5 overflow-hidden px-4 pb-3.5">
+        {isCompact && mobilePanelOpen && (
+          <div
+            className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[1px]"
+            onClick={() => setMobilePanelOpen(false)}
+            aria-hidden="true"
+          />
+        )}
         {/* Left 72%: Main Score Bento Card + Collapsible Virtual Instrument Card */}
         <main className="relative flex min-w-0 flex-1 flex-col gap-3 overflow-hidden">
           <ChordStrip
@@ -1052,8 +1094,24 @@ export default function App() {
         </main>
 
         {/* Right 28%: Docked Full-Height Mixer & Audio Copilot Panel (Synetica "Daxa" Column) */}
-        <aside className="syn-card flex w-[296px] shrink-0 flex-col overflow-hidden xl:w-[318px]">
+        <aside
+          className={`syn-card flex flex-col overflow-hidden ${
+            isCompact
+              ? `fixed inset-y-3 right-3 z-50 w-[86vw] max-w-[340px] shadow-[var(--shadow-float)] ${
+                  mobilePanelOpen ? 'flex' : 'hidden'
+                }`
+              : 'w-[296px] shrink-0 xl:w-[318px]'
+          }`}
+        >
           {/* Panel Header */}
+          <button
+            type="button"
+            onClick={() => setMobilePanelOpen(false)}
+            className="syn-squircle absolute top-2 right-2 z-10 flex h-6 w-6 items-center justify-center lg:hidden"
+            aria-label="关闭混音台"
+          >
+            <X className="h-3 w-3" />
+          </button>
           <div className="flex items-center justify-between border-b border-[#f0f0f0] px-4 py-3">
             <div className="flex items-center gap-2">
               <span className="syn-brand-pill flex h-6 w-6 items-center justify-center rounded-lg text-black">
@@ -1347,6 +1405,17 @@ export default function App() {
             </div>
           )}
         </aside>
+
+        {isCompact && !mobilePanelOpen && (
+          <button
+            type="button"
+            onClick={() => setMobilePanelOpen(true)}
+            className="fixed right-4 bottom-[92px] z-40 flex h-11 w-11 items-center justify-center rounded-full bg-[#0a0a0a] text-[#76fb91] shadow-[var(--shadow-float)] active:scale-95"
+            aria-label="打开混音台"
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
       {/* Modals */}
