@@ -167,8 +167,19 @@ export function midiToStaffPitch(midi: number, key: KeySignature): StaffPitch {
   return { diatonicStep, accidental };
 }
 
-export function formatBeatPosition(beat: number, numerator: number): string {
-  const safeBeat = Math.max(0, beat);
+/**
+ * 一小节折算成多少「四分音符拍」。
+ * 4/4 → 4，3/4 → 3，2/4 → 2，6/8 → 3（六个八分音符＝三个四分拍）。
+ * 工程内部所有 startBeat / durationBeats 都以四分音符为 1 拍。
+ */
+export function beatsPerMeasure(ts: { numerator: number; denominator: number }): number {
+  const num = Number(ts?.numerator) || 4;
+  const den = Number(ts?.denominator) || 4;
+  const beats = (num * 4) / den;
+  return Number.isFinite(beats) && beats > 0 ? beats : 4;
+}
+
+export function formatBeatPosition(beat: number, numerator: number): string {  const safeBeat = Math.max(0, beat);
   const measure = Math.floor(safeBeat / numerator) + 1;
   const beatInBar = Math.floor(safeBeat % numerator) + 1;
   const sub = Math.floor((safeBeat % 1) * 4) + 1;

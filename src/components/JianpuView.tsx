@@ -12,6 +12,7 @@ interface JianpuViewProps {
   isPlaying: boolean;
   onSelectTrack: (trackId: string) => void;
   onSeek: (beat: number) => void;
+  onSelectNote?: (noteId: string) => void;
 }
 
 interface JianpuToken {
@@ -123,6 +124,7 @@ export const JianpuView: React.FC<JianpuViewProps> = ({
   isPlaying,
   onSelectTrack,
   onSeek,
+  onSelectNote,
 }) => {
   const [paperTheme, setPaperTheme] = useState(true);
   const [barsPerRow, setBarsPerRow] = useState<2 | 4>(4);
@@ -299,6 +301,9 @@ export const JianpuView: React.FC<JianpuViewProps> = ({
                         onClick={(e) => {
                           e.stopPropagation();
                           onSeek(tok.startBeat);
+                          if (!tok.isRest && tok.notes[0]) {
+                            onSelectNote?.(tok.notes[0].id);
+                          }
                           if (!tok.isRest) {
                             tok.notes.forEach((n) =>
                               audioEngine.previewNote(

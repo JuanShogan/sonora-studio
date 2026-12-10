@@ -5,6 +5,7 @@ import {
   BookOpen,
   Download,
   FileAudio,
+  FileCode2,
   FileJson,
   FileMusic,
   FolderOpen,
@@ -39,12 +40,15 @@ import { cloneProject, PRESET_SCORES } from './data/presets';
 import { InstrumentId, NoteEvent, ScoreProject, ScoreViewTab, Track } from './types/music';
 import { analyzeProjectChords } from './utils/chordAnalysis';
 import { exportScoreToMidi } from './utils/midiCodec';
+import { exportScoreToMusicXml } from './utils/musicXml';
 import {
+  beatsPerMeasure,
   createId,
   formatBeatPosition,
   getKeyInfo,
   getScoreTotalBeats,
   KEY_OPTIONS,
+  midiToNoteName,
 } from './utils/musicTheory';
 import { triggerBlobDownload } from './utils/wavEncoder';
 
@@ -83,6 +87,7 @@ export default function App() {
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [isExportingWav, setIsExportingWav] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
 
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -197,14 +202,75 @@ export default function App() {
     [project.tracks]
   );
 
+  const measureBeats = beatsPerMeasure(project.timeSignature);
+
   const chordSegments = useMemo(
     () =>
       analyzeProjectChords(project, {
-        beatsPerMeasure: project.timeSignature.numerator || 4,
-        totalBeats: Math.max(totalBeats, project.timeSignature.numerator || 4),
+        beatsPerMeasure: measureBeats,
+        totalBeats: Math.max(totalBeats, measureBeats),
       }),
-    [project, totalBeats]
+    [project, totalBeats, measureBeats]
   );
+
+  const selectedNote = useMemo(() => {
+    if (!selectedNoteId) return null;
+    for (const t of project.tracks) {
+      const n = t.notes.find((x) => x.id === selectedNoteId);
+      if (n) return { track: t, note: n };
+    }
+    return null;
+  }, [project.tracks, selectedNoteId]);
+
+  const patchSelectedNote = useCallback(
+    (patch: Partial<NoteEvent>) => {
+      if (!selectedNoteId) return;
+      mutateProject((p) => ({
+        ...p,
+        tracks: p.tracks.map((t) => ({
+          ...t,
+          notes: t.notes.map((n) => (n.id === selectedNoteId ? { ...n, ...patch } : n)),
+        })),
+      }));
+    },
+    [mutateProject, selectedNoteId]
+  );
+
+  const deleteSelectedNote = useCallback(() => {
+    if (!selectedNoteId) return;
+    mutateProject((p) => ({
+      ...p,
+      tracks: p.tracks.map((t) => ({
+        ...t,
+        notes: t.notes.filter((n) => n.id !== selectedNoteId),
+      })),
+    }));
+    setSelectedNoteId(null);
+    showToast('已删除音符');
+  }, [mutateProject, selectedNoteId, showToast]);
+
+  useEffect(() => {
+    if (!selectedNote) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return;
+      const note = selectedNote.note;
+      if (e.key === 'Escape') {
+        setSelectedNoteId(null);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        patchSelectedNote({ midi: Math.min(127, note.midi + (e.shiftKey ? 12 : 1)) });
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        patchSelectedNote({ midi: Math.max(0, note.midi - (e.shiftKey ? 12 : 1)) });
+      } else if (e.key === 'Backspace' || e.key === 'Delete') {
+        e.preventDefault();
+        deleteSelectedNote();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedNote, patchSelectedNote, deleteSelectedNote]);
 
   const progressPct = Math.min(100, Math.max(0, (playback.currentBeat / Math.max(1, totalBeats)) * 100));
 
@@ -318,6 +384,13 @@ export default function App() {
     const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'audio/midi' });
     triggerBlobDownload(blob, `${project.title || 'sonora-score'}.mid`);
     showToast('已导出标准 MIDI (.mid)');
+  };
+
+  const handleExportMusicXml = () => {
+    const xml = exportScoreToMusicXml(project);
+    const blob = new Blob([xml], { type: 'application/vnd.recordare.musicxml+xml' });
+    triggerBlobDownload(blob, `${project.title || 'sonora-score'}.musicxml`);
+    showToast('已导出 MusicXML（MuseScore / Finale 可直接打开）');
   };
 
   const handleExportWav = async () => {
@@ -619,6 +692,17 @@ export default function App() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => {
+                    handleExportMusicXml();
+                    setExportMenuOpen(false);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-left text-black hover:bg-[#f5f5f5]"
+                >
+                  <FileCode2 className="h-3.5 w-3.5 text-[#52525b]" />
+                  <span>导出 MusicXML (.musicxml)</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => void handleExportWav()}
                   className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-left text-black hover:bg-[#f5f5f5]"
                 >
@@ -812,10 +896,10 @@ export default function App() {
       {/* ═══════════ Asymmetric 72/28 Bento Workspace ═══════════ */}
       <div className="flex min-h-0 flex-1 gap-3.5 overflow-hidden px-4 pb-3.5">
         {/* Left 72%: Main Score Bento Card + Collapsible Virtual Instrument Card */}
-        <main className="flex min-w-0 flex-1 flex-col gap-3 overflow-hidden">
+        <main className="relative flex min-w-0 flex-1 flex-col gap-3 overflow-hidden">
           <ChordStrip
             segments={chordSegments}
-            beatsPerMeasure={project.timeSignature.numerator || 4}
+            beatsPerMeasure={measureBeats}
             currentBeat={playback.currentBeat}
             isPlaying={playback.isPlaying}
             onSeek={(beat) => audioEngine.seek(beat)}
@@ -840,6 +924,7 @@ export default function App() {
                 isPlaying={playback.isPlaying}
                 onSelectTrack={setSelectedTrackId}
                 onSeek={(beat) => audioEngine.seek(beat)}
+                onSelectNote={setSelectedNoteId}
               />
             )}
             {activeTab === 'staff' && (
@@ -850,6 +935,7 @@ export default function App() {
                 isPlaying={playback.isPlaying}
                 onSelectTrack={setSelectedTrackId}
                 onSeek={(beat) => audioEngine.seek(beat)}
+                onSelectNote={setSelectedNoteId}
               />
             )}
           </div>
@@ -862,6 +948,95 @@ export default function App() {
             onToggleRecord={handleToggleRecord}
             onRecordLiveNote={handleRecordLiveNote}
           />
+
+          {selectedNote && (
+            <div className="absolute top-3 right-3 z-40 w-[238px] rounded-[16px] border border-[#ebebeb] bg-white/95 p-3 shadow-[var(--shadow-float)] backdrop-blur-md">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-medium tracking-wide text-[#8a8d93] uppercase">音符编辑</span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedNoteId(null)}
+                  className="syn-squircle flex h-5 w-5 items-center justify-center text-[12px] leading-none"
+                  aria-label="关闭音符编辑"
+                >
+                  ×
+                </button>
+              </div>
+              <div className="mt-1.5 flex items-baseline gap-2">
+                <span className="font-mono-num text-lg font-semibold text-black">
+                  {midiToNoteName(selectedNote.note.midi)}
+                </span>
+                <span className="truncate text-[11px] text-[#6b6e74]">{selectedNote.track.name}</span>
+              </div>
+              <div className="font-mono-num mt-0.5 text-[10px] text-[#8a8d93]">
+                第 {selectedNote.note.startBeat.toFixed(2)} 拍 · 时值 {selectedNote.note.durationBeats.toFixed(2)} 拍
+              </div>
+
+              <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  className="syn-chip px-2 py-1.5 text-[11px] font-medium"
+                  onClick={() => patchSelectedNote({ midi: Math.max(0, selectedNote.note.midi - 1) })}
+                >
+                  − 半音
+                </button>
+                <button
+                  type="button"
+                  className="syn-chip px-2 py-1.5 text-[11px] font-medium"
+                  onClick={() => patchSelectedNote({ midi: Math.min(127, selectedNote.note.midi + 1) })}
+                >
+                  + 半音
+                </button>
+                <button
+                  type="button"
+                  className="syn-chip px-2 py-1.5 text-[11px] font-medium"
+                  onClick={() => patchSelectedNote({ midi: Math.max(0, selectedNote.note.midi - 12) })}
+                >
+                  − 八度
+                </button>
+                <button
+                  type="button"
+                  className="syn-chip px-2 py-1.5 text-[11px] font-medium"
+                  onClick={() => patchSelectedNote({ midi: Math.min(127, selectedNote.note.midi + 12) })}
+                >
+                  + 八度
+                </button>
+                <button
+                  type="button"
+                  className="syn-chip px-2 py-1.5 text-[11px] font-medium"
+                  onClick={() =>
+                    patchSelectedNote({
+                      durationBeats: Math.max(0.125, selectedNote.note.durationBeats / 2),
+                    })
+                  }
+                >
+                  ÷ 时值
+                </button>
+                <button
+                  type="button"
+                  className="syn-chip px-2 py-1.5 text-[11px] font-medium"
+                  onClick={() =>
+                    patchSelectedNote({
+                      durationBeats: Math.min(16, selectedNote.note.durationBeats * 2),
+                    })
+                  }
+                >
+                  × 时值
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={deleteSelectedNote}
+                className="mt-1.5 w-full rounded-[10px] bg-[#0a0a0a] py-1.5 text-[11px] font-medium text-[#76fb91] transition hover:bg-[#222226]"
+              >
+                删除音符
+              </button>
+              <div className="mt-1.5 text-[10px] leading-relaxed text-[#a5a7ac]">
+                ↑/↓ 半音 · Shift+↑/↓ 八度 · Del 删除 · Esc 关闭
+              </div>
+            </div>
+          )}
         </main>
 
         {/* Right 28%: Docked Full-Height Mixer & Audio Copilot Panel (Synetica "Daxa" Column) */}

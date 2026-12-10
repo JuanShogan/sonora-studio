@@ -12,6 +12,7 @@ interface StaffViewProps {
   isPlaying: boolean;
   onSelectTrack: (trackId: string) => void;
   onSeek: (beat: number) => void;
+  onSelectNote?: (noteId: string) => void;
 }
 
 type ClefMode = 'auto' | 'treble' | 'bass' | 'grand';
@@ -75,6 +76,7 @@ export const StaffView: React.FC<StaffViewProps> = ({
   isPlaying,
   onSelectTrack,
   onSeek,
+  onSelectNote,
 }) => {
   const [paperTheme, setPaperTheme] = useState(true);
   const [clefMode, setClefMode] = useState<ClefMode>('auto');
@@ -199,6 +201,7 @@ export const StaffView: React.FC<StaffViewProps> = ({
         onClick={(e) => {
           e.stopPropagation();
           onSeek(note.startBeat);
+          onSelectNote?.(note.id);
           audioEngine.previewNote(activeTrack.instrument, pitchMidi, 0.45, note.velocity);
         }}
       >
