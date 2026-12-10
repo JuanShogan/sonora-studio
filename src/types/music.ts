@@ -1,31 +1,63 @@
-export type InstrumentCategory = 'modern' | 'classical' | 'folk';
+export type InstrumentCategory = 'modern' | 'classical' | 'folk' | 'electronic';
 
 export type InstrumentId =
-  | 'grand_piano'
+  // ===== Modern Band & Jazz (12) =====
   | 'electric_piano'
   | 'acoustic_guitar'
+  | 'nylon_guitar'
   | 'electric_guitar'
+  | 'overdrive_guitar'
+  | 'ukulele'
   | 'electric_bass'
-  | 'synth_lead'
-  | 'synth_pad'
+  | 'upright_bass'
+  | 'alto_sax'
+  | 'hammond_organ'
+  | 'accordion'
   | 'drum_kit'
+  // ===== Classical Orchestra & Keyboard (16) =====
+  | 'grand_piano'
+  | 'harpsichord'
+  | 'pipe_organ'
   | 'violin'
   | 'cello'
+  | 'string_ensemble'
   | 'flute'
   | 'clarinet'
+  | 'oboe'
+  | 'trumpet'
+  | 'french_horn'
   | 'harp'
+  | 'marimba'
+  | 'vibraphone'
+  | 'music_box'
+  | 'timpani'
+  // ===== Chinese Folk & World (14) =====
   | 'guzheng'
-  | 'dizi'
+  | 'guqin'
   | 'pipa'
+  | 'yangqin'
+  | 'dizi'
+  | 'xiao'
+  | 'suona'
+  | 'sheng'
   | 'erhu'
+  | 'matouqin'
   | 'bianzhong'
   | 'tanggu'
+  | 'kalimba'
+  | 'handpan'
+  // ===== Electronic & Synth (11) =====
+  | 'synth_lead'
   | 'synth_supersaw'
+  | 'synth_pluck'
+  | 'synth_pad'
+  | 'synth_warm_pad'
+  | 'choir_pad'
   | 'synth_fm_bell'
   | 'synth_sub_bass'
-  | 'synth_warm_pad'
-  | 'guqin'
-  | 'marimba';
+  | 'synth_acid_bass'
+  | 'chiptune_lead'
+  | 'drum_808';
 
 export interface InstrumentDefinition {
   id: InstrumentId;
@@ -58,6 +90,8 @@ export interface AudioClipSource {
   sampleRate: number;
   /** 在时间线上的起始拍 */
   startBeat: number;
+  /** 从原音频哪一秒开始播放（与扒谱首拍零点对齐） */
+  trimStartSec?: number;
   /** 额外增益 0..2 */
   gain: number;
 }
@@ -104,13 +138,19 @@ export type ScoreViewTab = 'pianoroll' | 'jianpu' | 'staff' | 'tab';
 
 export type TranscriptionMode = 'multitrack' | 'piano' | 'melody';
 
+export type TranscriptionEngine = 'neural' | 'dsp';
+
+export type TranscriptionPitchRange = 'full' | 'vocal' | 'guitar' | 'bass';
+
 export interface TranscriptionOptions {
+  engine?: TranscriptionEngine; // default 'neural' in UI, 'dsp' in pure DSP calls
   mode: TranscriptionMode;
   sensitivity: number; // 0.15..0.95 (higher = detect softer notes)
   quantizeGrid: 0 | 0.25 | 0.5; // 0=free, 0.25=1/16, 0.5=1/8
   detectDrums: boolean;
-  maxPolyphony: number; // 1..5
-  minNoteMs: number; // e.g. 75
+  maxPolyphony: number; // 1..6
+  minNoteMs: number; // e.g. 70
+  pitchRange?: TranscriptionPitchRange; // focus frequency range
   bpmOverride?: number;
 }
 
@@ -122,6 +162,10 @@ export interface TranscriptionAnalysisMeta {
   waveformPeaks: number[];
   spectrogramPreview: number[][]; // time x freq buckets (0..1)
   detectedInstrumentHints: { trackName: string; instrument: InstrumentId; reason: string }[];
+  engineUsed?: TranscriptionEngine;
+  audioTrimStartSec?: number;
+  tuningOffsetCents?: number;
+  fallbackReason?: string;
 }
 
 export interface TranscriptionResult {

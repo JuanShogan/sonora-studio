@@ -43,7 +43,7 @@ import { SpectrumVisualizer } from './components/SpectrumVisualizer';
 import { StaffView } from './components/StaffView';
 import { TabView } from './components/TabView';
 import { VirtualInstrumentDeck } from './components/VirtualInstrumentDeck';
-import { INSTRUMENT_MAP } from './data/instruments';
+import { INSTRUMENT_MAP, INSTRUMENTS } from './data/instruments';
 import { useViewportMode } from './hooks/useViewportMode';
 import { cloneProject, PRESET_SCORES } from './data/presets';
 import { InstrumentId, NoteEvent, ScoreProject, ScoreViewTab, Track } from './types/music';
@@ -513,6 +513,7 @@ export default function App() {
                 { id: 'pianoroll', label: '钢琴卷帘' },
                 { id: 'jianpu', label: '简谱视图' },
                 { id: 'staff', label: '五线谱' },
+                { id: 'tab', label: '六线谱' },
               ] as { id: ScoreViewTab; label: string }[]
             ).map((item) => {
               const active = activeTab === item.id;
@@ -537,7 +538,7 @@ export default function App() {
               onClick={() => setPickerTrackId(activeTrack?.id ?? null)}
               className="hidden h-8 rounded-full px-3 text-xs font-medium text-[#5c5f66] transition hover:bg-black/5 hover:text-black md:inline-flex md:items-center"
             >
-              音色库 (19)
+              音色库 ({INSTRUMENTS.length})
             </button>
           </nav>
         </div>
@@ -835,7 +836,7 @@ export default function App() {
               <div className="flex w-28 flex-col gap-1">
                 <div className="flex justify-between font-mono-num text-[10px] text-black/65">
                   <span>{Math.floor(playback.currentBeat)} 拍</span>
-                  <span>{totalBeats} 拍</span>
+                  <span>{Math.ceil(totalBeats)} 拍</span>
                 </div>
                 <div
                   className="syn-barcode-track relative h-2.5 cursor-pointer overflow-hidden"
@@ -1444,7 +1445,9 @@ export default function App() {
             loadProject(imported, `已载入扒谱结果（${imported.tracks.length} 轨）`);
             return;
           }
-          const clipTrack = createAudioClipTrack(audio.buffer, audio.name);
+          const clipTrack = createAudioClipTrack(audio.buffer, audio.name, {
+            trimStartSec: audio.trimStartSec,
+          });
           if (clipTrack.audio) registerAudioClipBuffer(clipTrack.audio.id, audio.buffer);
           const merged: ScoreProject = {
             ...imported,

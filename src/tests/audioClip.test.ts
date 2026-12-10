@@ -88,6 +88,17 @@ describe('Audio clip beat math', () => {
     expect(win).toEqual({ whenOffsetSec: 4, offsetSec: 0, durationSec: 10 });
   });
 
+  it('applies trimStartSec cleanly to align original audio with beat 0 of transcribed score', () => {
+    const trimmed = clip({ durationSeconds: 10, trimStartSec: 1.5 });
+    // Playable duration is 8.5s @ 120 BPM = 17 beats
+    expect(clipEndBeat(trimmed, 120)).toBeCloseTo(17, 6);
+    const winStart = clipPlaybackWindow(trimmed, 0, 120);
+    expect(winStart).toEqual({ whenOffsetSec: 0, offsetSec: 1.5, durationSec: 8.5 });
+    const winMid = clipPlaybackWindow(trimmed, 4, 120);
+    expect(winMid?.offsetSec).toBeCloseTo(3.5, 6);
+    expect(winMid?.durationSec).toBeCloseTo(6.5, 6);
+  });
+
   it('returns null when the playhead is past the clip end', () => {
     expect(clipPlaybackWindow(clip(), 20, 120)).toBeNull();
     expect(clipPlaybackWindow(clip(), 99, 120)).toBeNull();

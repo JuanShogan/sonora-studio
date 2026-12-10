@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AudioLines,
+  Brain,
   CheckCircle2,
+  Cpu,
   FileAudio,
+  Headphones,
   Loader2,
   Mic,
   Play,
@@ -20,16 +23,32 @@ import {
   DEFAULT_TRANSCRIPTION_OPTIONS,
   TranscriptionProgress,
 } from '../transcription/audioTranscriber';
-import { runAudioTranscription } from '../transcription/runTranscription';
-import { ScoreProject, TranscriptionMode, TranscriptionOptions, TranscriptionResult } from '../types/music';
+import type { NeuralInferenceCache } from '../transcription/neuralTranscriber';
+import { runAudioTranscriptionWithCache } from '../transcription/runTranscription';
+import {
+  ScoreProject,
+  TranscriptionEngine,
+  TranscriptionMode,
+  TranscriptionOptions,
+  TranscriptionPitchRange,
+  TranscriptionResult,
+} from '../types/music';
 import { parseMidiFile } from '../utils/midiCodec';
 import { getKeyInfo } from '../utils/musicTheory';
+
+export interface ImportedAudioPayload {
+  buffer: AudioBuffer;
+  name: string;
+  trimStartSec?: number;
+}
 
 interface AudioTranscriberModalProps {
   open: boolean;
   onClose: () => void;
-  onImportProject: (project: ScoreProject, audio?: { buffer: AudioBuffer; name: string }) => void;
+  onImportProject: (project: ScoreProject, audio?: ImportedAudioPayload) => void;
 }
+
+type PreviewMode = 'none' | 'original' | 'score' | 'both';
 
 export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
   open,
@@ -44,10 +63,9 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
   const [progress, setProgress] = useState<TranscriptionProgress | null>(null);
   const [result, setResult] = useState<TranscriptionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [previewMode, setPreviewMode] = useState<PreviewMode>('none');
 
-  // Original audio A/B playback
-  const [isPlayingOriginal, setIsPlayingOriginal] = useState(false);
-  const originalSrcRef = useRef<AudioBufferSourceNode | null>(null);
+  const neuralCacheRef = useRef<NeuralInferenceCache | null>(null);
 
   // Microphone recording state
   const [isMicRecording, setIsMicRecording] = useState(false);
@@ -59,25 +77,18 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const specCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const stopOriginalPlayback = () => {
-    if (originalSrcRef.current) {
-      try {
-        originalSrcRef.current.stop();
-      } catch {
-        // ignore
-      }
-      originalSrcRef.current = null;
-    }
-    setIsPlayingOriginal(false);
+  const stopAnyPreview = () => {
+    audioEngine.stopPreviewProject();
+    setPreviewMode('none');
   };
 
   useEffect(() => {
     if (!open) {
-      stopOriginalPlayback();
+      stopAnyPreview();
     }
   }, [open]);
 
-  // Draw Spectrogram + Waveform preview when result arrives
+  // Draw Spectrogram + Detected Note Piano-Roll Overlay + Waveform
   useEffect(() => {
     const canvas = specCanvasRef.current;
     if (!canvas || !result) return;
@@ -100,14 +111,31 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
         for (let r = 0; r < rows; r++) {
           const v = spec[c][r];
           if (v < 0.08) continue;
-          // Synetica light-mode Swiss ink + electric mint peak spectrogram
-          if (v > 0.56) {
-            ctx.fillStyle = `rgba(118, 251, 145, ${Math.min(1, v * 1.1)})`;
-          } else {
-            ctx.fillStyle = `rgba(15, 15, 18, ${Math.min(0.82, v * 1.2)})`;
-          }
+          ctx.fillStyle = `rgba(15, 15, 18, ${Math.min(0.62, v * 0.78)})`;
           ctx.fillRect(c * cellW, h - (r + 1) * cellH, Math.ceil(cellW), Math.ceil(cellH));
         }
+      }
+    }
+
+    // Overlay detected pitched notes directly onto the spectrogram (MIDI 33..93)
+    const totalSec = Math.max(0.5, result.meta.durationSeconds);
+    const secPerBeat = 60 / Math.max(40, result.project.bpm || 110);
+    const originSec = result.meta.audioTrimStartSec ?? 0;
+
+    for (const tr of result.project.tracks) {
+      if (INSTRUMENT_MAP[tr.instrument]?.isPercussion) continue;
+      for (const n of tr.notes) {
+        const startSec = originSec + n.startBeat * secPerBeat;
+        const durSec = Math.max(0.06, n.durationBeats * secPerBeat);
+        const x = (startSec / totalSec) * w;
+        const noteW = Math.max(2.5, (durSec / totalSec) * w);
+        const normPitch = Math.max(0, Math.min(1, (n.midi - 33) / 60));
+        const y = h - normPitch * (h * 0.86) - h * 0.12;
+        ctx.fillStyle = 'rgba(118, 251, 145, 0.92)';
+        ctx.fillRect(x, y - 2, noteW, 4);
+        ctx.strokeStyle = 'rgba(10, 10, 10, 0.55)';
+        ctx.lineWidth = 0.6;
+        ctx.strokeRect(x, y - 2, noteW, 4);
       }
     }
 
@@ -115,12 +143,12 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
     const peaks = result.meta.waveformPeaks;
     if (peaks.length > 0) {
       ctx.strokeStyle = '#0a0a0a';
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1.1;
       ctx.beginPath();
-      const midY = h * 0.88;
+      const midY = h * 0.91;
       for (let i = 0; i < peaks.length; i++) {
         const x = (i / (peaks.length - 1)) * w;
-        const amp = peaks[i] * (h * 0.14);
+        const amp = peaks[i] * (h * 0.12);
         if (i === 0) ctx.moveTo(x, midY - amp);
         else ctx.lineTo(x, midY - amp);
       }
@@ -130,15 +158,35 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
 
   if (!open) return null;
 
-  const analyzeBuffer = async (buf: AudioBuffer, name: string, opts: TranscriptionOptions) => {
-    stopOriginalPlayback();
+  const analyzeBuffer = async (
+    buf: AudioBuffer,
+    name: string,
+    opts: TranscriptionOptions,
+    reuseCache = true
+  ) => {
+    stopAnyPreview();
     setIsAnalyzing(true);
     setError(null);
-    setResult(null);
-    setProgress({ stage: 'init', progress: 4, detail: '正在启动音频扒谱引擎...' });
+    setProgress({
+      stage: 'init',
+      progress: 4,
+      detail:
+        opts.engine === 'neural'
+          ? '正在启动 Basic Pitch AI 神经扒谱引擎...'
+          : '正在启动多分辨率 DSP 增强扒谱引擎...',
+    });
     try {
-      const res = await runAudioTranscription(buf, name, opts, (p) => setProgress(p));
-      setResult(res);
+      const out = await runAudioTranscriptionWithCache(
+        buf,
+        name,
+        opts,
+        (p) => setProgress(p),
+        reuseCache ? neuralCacheRef.current : null
+      );
+      if (out.neuralCache) {
+        neuralCacheRef.current = out.neuralCache;
+      }
+      setResult(out.result);
     } catch (err) {
       setError(err instanceof Error ? err.message : '音频识别失败，请更换音频文件重试');
     } finally {
@@ -148,7 +196,8 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
 
   const handleFileSelected = async (file: File) => {
     setError(null);
-    stopOriginalPlayback();
+    stopAnyPreview();
+    neuralCacheRef.current = null;
 
     // Direct Standard MIDI import
     if (/\.(mid|midi)$/i.test(file.name)) {
@@ -166,11 +215,14 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
     try {
       setFileName(file.name);
       setIsAnalyzing(true);
+      setResult(null);
       setProgress({ stage: 'decode', progress: 5, detail: `正在解码音频文件 ${file.name}...` });
       const arr = await file.arrayBuffer();
       const decoded = await audioEngine.decodeAudioFile(arr);
       setAudioBuffer(decoded);
-      await analyzeBuffer(decoded, file.name, options);
+      const nextOpts: TranscriptionOptions = { ...options, bpmOverride: undefined };
+      setOptions(nextOpts);
+      await analyzeBuffer(decoded, file.name, nextOpts, false);
     } catch (err) {
       setIsAnalyzing(false);
       setError(
@@ -183,17 +235,21 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
 
   const handleGenerateDemoAudio = async () => {
     setError(null);
-    stopOriginalPlayback();
+    stopAnyPreview();
+    neuralCacheRef.current = null;
     setIsAnalyzing(true);
+    setResult(null);
     setFileName('演示音频_小星星合奏.wav');
     setProgress({ stage: 'demo', progress: 4, detail: '正在渲染一段真实 WAV 测试音频用于扒谱演示...' });
     try {
-      const demoProject = PRESET_SCORES[PRESET_SCORES.length - 1]; // Twinkle demo
+      const demoProject = PRESET_SCORES[PRESET_SCORES.length - 1];
       const wavBlob = await audioEngine.renderProjectToWav(demoProject);
       const arr = await wavBlob.arrayBuffer();
       const decoded = await audioEngine.decodeAudioFile(arr);
       setAudioBuffer(decoded);
-      await analyzeBuffer(decoded, '演示音频_小星星合奏.wav', options);
+      const nextOpts: TranscriptionOptions = { ...options, bpmOverride: undefined };
+      setOptions(nextOpts);
+      await analyzeBuffer(decoded, '演示音频_小星星合奏.wav', nextOpts, false);
     } catch (err) {
       setIsAnalyzing(false);
       setError(err instanceof Error ? err.message : '生成测试音频失败');
@@ -212,7 +268,8 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
     }
 
     setError(null);
-    stopOriginalPlayback();
+    stopAnyPreview();
+    neuralCacheRef.current = null;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const recorder = new MediaRecorder(stream);
@@ -226,14 +283,19 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
         try {
           setFileName('麦克风录音扒谱.webm');
           setIsAnalyzing(true);
+          setResult(null);
           setProgress({ stage: 'decode', progress: 5, detail: '正在解码麦克风录音...' });
           const arr = await blob.arrayBuffer();
           const decoded = await audioEngine.decodeAudioFile(arr);
           setAudioBuffer(decoded);
-          await analyzeBuffer(decoded, '麦克风录音扒谱.webm', {
+          const micOpts: TranscriptionOptions = {
             ...options,
             mode: 'melody',
-          });
+            pitchRange: 'vocal',
+            bpmOverride: undefined,
+          };
+          setOptions(micOpts);
+          await analyzeBuffer(decoded, '麦克风录音扒谱.webm', micOpts, false);
         } catch (err) {
           setIsAnalyzing(false);
           setError(err instanceof Error ? err.message : '录音解码失败');
@@ -249,21 +311,28 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
     }
   };
 
-  const toggleOriginalPlay = () => {
-    if (isPlayingOriginal) {
-      stopOriginalPlayback();
+  const togglePreview = (mode: Exclude<PreviewMode, 'none'>) => {
+    if (previewMode === mode) {
+      stopAnyPreview();
       return;
     }
-    if (!audioBuffer) return;
-    const ctx = audioEngine.ensureContext();
-    const src = ctx.createBufferSource();
-    src.buffer = audioBuffer;
-    src.connect(ctx.destination);
-    src.onended = () => setIsPlayingOriginal(false);
-    src.start(0);
-    originalSrcRef.current = src;
-    setIsPlayingOriginal(true);
+    if (!result) return;
+    setPreviewMode(mode);
+    audioEngine.previewTranscribedProject(result.project, {
+      originalBuffer: audioBuffer,
+      trimStartSec: result.meta.audioTrimStartSec ?? 0,
+      playOriginal: mode === 'original' || mode === 'both',
+      playScore: mode === 'score' || mode === 'both',
+      maxSeconds: 22,
+      onEnded: () => setPreviewMode('none'),
+    });
   };
+
+  const hasNeuralCache = Boolean(
+    neuralCacheRef.current && neuralCacheRef.current.fileName === fileName && options.engine === 'neural'
+  );
+
+  const activeBpm = options.bpmOverride ?? result?.meta.detectedBpm ?? 110;
 
   return (
     <div
@@ -271,7 +340,7 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-[22px] border border-[#e6e6e6] bg-white shadow-[var(--shadow-float)]"
+        className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-[22px] border border-[#e6e6e6] bg-white shadow-[var(--shadow-float)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -281,8 +350,12 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
               <AudioLines className="h-3.5 w-3.5" />
             </span>
             <div>
-              <h3 className="font-display text-base font-semibold text-black">音频扒谱 / MIDI 导入</h3>
-              <p className="text-[11px] text-[#8a8d93]">本地 DSP 频谱识别 · 零上传</p>
+              <h3 className="font-display text-base font-semibold text-black">
+                AI 音频扒谱工作台 / MIDI 导入
+              </h3>
+              <p className="text-[11px] text-[#8a8d93]">
+                本地 Basic Pitch 神经网络 + 多分辨率 DSP 双引擎 · 零云端上传
+              </p>
             </div>
           </div>
           <button
@@ -297,6 +370,55 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
 
         {/* Body */}
         <div className="flex-1 space-y-4 overflow-y-auto bg-[#f6f7f7] p-5">
+          {/* Engine Selector Banner */}
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {(
+              [
+                {
+                  id: 'neural' as TranscriptionEngine,
+                  title: 'AI 神经网络扒谱 · Basic Pitch（推荐）',
+                  desc: '本地 916 KB CNN 深度学习模型，复杂流行/钢琴/吉他/人声多音识别大幅跃升',
+                  icon: Brain,
+                },
+                {
+                  id: 'dsp' as TranscriptionEngine,
+                  title: '多分辨率 DSP 增强引擎（极速）',
+                  desc: '8192/2048 双分辨率频谱白化 + 自动音准校准 + 维特比旋律追踪，毫秒级响应',
+                  icon: Cpu,
+                },
+              ] as const
+            ).map((eng) => {
+              const active = (options.engine ?? 'neural') === eng.id;
+              const Icon = eng.icon;
+              return (
+                <button
+                  key={eng.id}
+                  type="button"
+                  onClick={() => setOptions((o) => ({ ...o, engine: eng.id }))}
+                  className={`flex items-start gap-2.5 rounded-[16px] border p-3 text-left transition ${
+                    active
+                      ? 'border-[#76fb91] bg-[#effff2] shadow-2xs'
+                      : 'border-[#eaeaea] bg-white hover:border-black/25'
+                  }`}
+                >
+                  <span
+                    className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[10px] ${
+                      active ? 'bg-black text-[#76fb91]' : 'bg-[#f2f2f2] text-[#52525b]'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-black">{eng.title}</div>
+                    <div className="mt-0.5 text-[10.5px] leading-relaxed text-[#6b6e74]">
+                      {eng.desc}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
           {/* Upload Dropzone + Quick Actions */}
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div
@@ -307,12 +429,12 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                 if (f) void handleFileSelected(f);
               }}
               onClick={() => fileInputRef.current?.click()}
-              className="md:col-span-2 flex cursor-pointer flex-col items-center justify-center rounded-[18px] border border-dashed border-[#cccccc] bg-white px-4 py-6 text-center transition hover:border-black hover:bg-[#f9fffa]"
+              className="md:col-span-2 flex cursor-pointer flex-col items-center justify-center rounded-[18px] border border-dashed border-[#cccccc] bg-white px-4 py-5 text-center transition hover:border-black hover:bg-[#f9fffa]"
             >
               <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#f2f2f2] text-black">
                 <Upload className="h-4 w-4" />
               </span>
-              <div className="mt-2.5 text-sm font-semibold text-black">
+              <div className="mt-2 text-sm font-semibold text-black">
                 拖入或点击选择音频 / MIDI 文件
               </div>
               <div className="mt-1 font-mono-num text-[11px] text-[#8a8d93]">
@@ -336,7 +458,7 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                 type="button"
                 onClick={() => void toggleMicRecording()}
                 disabled={isAnalyzing}
-                className={`flex flex-1 flex-col items-center justify-center rounded-[16px] border px-3 py-3 text-center transition ${
+                className={`flex flex-1 flex-col items-center justify-center rounded-[16px] border px-3 py-2.5 text-center transition ${
                   isMicRecording
                     ? 'border-[#ef4444] bg-[#ef4444] text-white'
                     : 'border-[#eaeaea] bg-white text-black hover:border-black/25'
@@ -352,7 +474,7 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                 ) : (
                   <>
                     <Mic className="h-4 w-4 text-black" />
-                    <span className="mt-1.5 text-xs font-semibold">麦克风实录扒谱</span>
+                    <span className="mt-1 text-xs font-semibold">麦克风实录扒谱</span>
                     <span className="mt-0.5 text-[10px] text-[#8a8d93]">哼唱或乐器即录即转</span>
                   </>
                 )}
@@ -372,24 +494,29 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
 
           {/* Recognition Parameters */}
           <div className="rounded-[18px] border border-[#eaeaea] bg-white p-4">
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-black">
                 <SlidersHorizontal className="h-3.5 w-3.5 text-[#52525b]" />
-                <span>识别参数</span>
+                <span>识别与分轨参数</span>
+                {hasNeuralCache && (
+                  <span className="rounded-full bg-[#e8ffed] px-2 py-0.5 text-[10px] font-medium text-[#15803d]">
+                    神经特征已缓存 · 调参秒级重解
+                  </span>
+                )}
               </div>
               {audioBuffer && !isAnalyzing && (
                 <button
                   type="button"
-                  onClick={() => void analyzeBuffer(audioBuffer, fileName, options)}
+                  onClick={() => void analyzeBuffer(audioBuffer, fileName, options, true)}
                   className="syn-pill-black flex h-7 items-center gap-1 px-3 text-[11px]"
                 >
                   <Sparkles className="h-3 w-3 text-[#76fb91]" />
-                  <span>重新识别</span>
+                  <span>{hasNeuralCache ? '应用参数瞬时重解' : '重新识别'}</span>
                 </button>
               )}
             </div>
 
-            <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2 lg:grid-cols-5">
               <label className="flex flex-col gap-1">
                 <span className="text-[11px] text-[#8a8d93]">分轨模式</span>
                 <select
@@ -406,17 +533,39 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
               </label>
 
               <label className="flex flex-col gap-1">
+                <span className="text-[11px] text-[#8a8d93]">音域聚焦</span>
+                <select
+                  value={options.pitchRange ?? 'full'}
+                  onChange={(e) =>
+                    setOptions((o) => ({
+                      ...o,
+                      pitchRange: e.target.value as TranscriptionPitchRange,
+                    }))
+                  }
+                  className="syn-select px-2.5 py-1.5 text-xs"
+                >
+                  <option value="full">全音域 (A0–C8)</option>
+                  <option value="vocal">流行人声 (G2–D6)</option>
+                  <option value="guitar">吉他中音 (E2–E6)</option>
+                  <option value="bass">低音贝斯 (C1–C4)</option>
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1">
                 <span className="text-[11px] text-[#8a8d93]">量化网格</span>
                 <select
                   value={options.quantizeGrid}
                   onChange={(e) =>
-                    setOptions((o) => ({ ...o, quantizeGrid: Number(e.target.value) as 0 | 0.25 | 0.5 }))
+                    setOptions((o) => ({
+                      ...o,
+                      quantizeGrid: Number(e.target.value) as 0 | 0.25 | 0.5,
+                    }))
                   }
                   className="syn-select px-2.5 py-1.5 text-xs"
                 >
                   <option value={0.25}>1/16 拍</option>
                   <option value={0.5}>1/8 拍</option>
-                  <option value={0}>自由节奏</option>
+                  <option value={0}>自由节奏（贴合原声）</option>
                 </select>
               </label>
 
@@ -429,16 +578,19 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                 </span>
                 <input
                   type="range"
-                  min={0.2}
-                  max={0.88}
+                  min={0.18}
+                  max={0.92}
                   step={0.02}
                   value={options.sensitivity}
-                  onChange={(e) => setOptions((o) => ({ ...o, sensitivity: Number(e.target.value) }))}
+                  onChange={(e) =>
+                    setOptions((o) => ({ ...o, sensitivity: Number(e.target.value) }))
+                  }
                   className="syn-slider mt-1"
                 />
+                <span className="text-[10px] text-[#9ca3af]">偏高抓细节，偏低去杂音</span>
               </label>
 
-              <div className="flex flex-col justify-center gap-1.5">
+              <div className="flex flex-col justify-between gap-1.5">
                 <label className="flex cursor-pointer items-center gap-2 text-[11px] font-medium text-black">
                   <input
                     type="checkbox"
@@ -448,19 +600,52 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                   />
                   <span>提取鼓组 (HPSS)</span>
                 </label>
-                <div className="flex items-center justify-between text-[11px] text-[#8a8d93]">
-                  <span>最大复音</span>
-                  <select
-                    value={options.maxPolyphony}
-                    onChange={(e) => setOptions((o) => ({ ...o, maxPolyphony: Number(e.target.value) }))}
-                    className="syn-select px-2 py-0.5 font-mono-num text-[11px]"
-                  >
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <option key={n} value={n}>
-                        {n}
-                      </option>
-                    ))}
-                  </select>
+
+                <div className="flex items-center justify-between gap-1 text-[11px] text-[#8a8d93]">
+                  <span>BPM</span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOptions((o) => ({
+                          ...o,
+                          bpmOverride: Math.max(45, Math.round(activeBpm / 2)),
+                        }))
+                      }
+                      className="rounded border border-[#e5e5e5] bg-[#f7f7f7] px-1.5 py-0.5 font-mono-num text-[10px] text-black hover:bg-[#eaeaea]"
+                      title="半速纠正"
+                    >
+                      ÷2
+                    </button>
+                    <input
+                      type="number"
+                      min={45}
+                      max={220}
+                      placeholder={result ? String(result.meta.detectedBpm) : '自动'}
+                      value={options.bpmOverride ?? ''}
+                      onChange={(e) => {
+                        const raw = e.target.value.trim();
+                        setOptions((o) => ({
+                          ...o,
+                          bpmOverride: raw ? Math.max(45, Math.min(220, Number(raw))) : undefined,
+                        }));
+                      }}
+                      className="syn-select w-14 px-1.5 py-0.5 text-center font-mono-num text-[11px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOptions((o) => ({
+                          ...o,
+                          bpmOverride: Math.min(220, Math.round(activeBpm * 2)),
+                        }))
+                      }
+                      className="rounded border border-[#e5e5e5] bg-[#f7f7f7] px-1.5 py-0.5 font-mono-num text-[10px] text-black hover:bg-[#eaeaea]"
+                      title="倍速纠正"
+                    >
+                      ×2
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -474,17 +659,17 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    stopOriginalPlayback();
+                    stopAnyPreview();
                     const baseName = (fileName || '原声导入').split('.').slice(0, -1).join('.') || '原声导入';
                     onImportProject(
                       {
-                          id: `audio_${Date.now().toString(36)}`,
-                          title: baseName,
-                          bpm: 100,
-                          timeSignature: { numerator: 4, denominator: 4 },
-                          keySignature: { tonic: 0, mode: 'major' },
-                          tracks: [],
-                          sourceAudioName: fileName || '原声导入',
+                        id: `audio_${Date.now().toString(36)}`,
+                        title: baseName,
+                        bpm: 100,
+                        timeSignature: { numerator: 4, denominator: 4 },
+                        keySignature: { tonic: 0, mode: 'major' },
+                        tracks: [],
+                        sourceAudioName: fileName || '原声导入',
                       },
                       { buffer: audioBuffer, name: fileName || '原声导入' }
                     );
@@ -519,7 +704,7 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
             </div>
           )}
 
-          {/* Result Preview */}
+          {/* Result Preview with A/B Sync Audition */}
           {result && !isAnalyzing && (
             <div className="space-y-3 rounded-[18px] border border-[#eaeaea] bg-white p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -528,48 +713,101 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                     <CheckCircle2 className="h-4 w-4" />
                   </span>
                   <div>
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-black">
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-black">
                       <FileAudio className="h-3.5 w-3.5 text-[#73767d]" />
                       <span>{fileName}</span>
+                      <span className="rounded-full bg-black px-2 py-0.5 text-[10px] font-medium text-[#76fb91]">
+                        {result.meta.engineUsed === 'neural' ? 'AI 神经 Basic Pitch' : '多分辨率 DSP'}
+                      </span>
+                      {result.meta.tuningOffsetCents ? (
+                        <span className="rounded-full bg-[#f3f3f3] px-2 py-0.5 font-mono-num text-[10px] text-[#4b4d52]">
+                          音准校准 {result.meta.tuningOffsetCents > 0 ? '+' : ''}
+                          {result.meta.tuningOffsetCents}¢
+                        </span>
+                      ) : null}
                     </div>
                     <div className="mt-0.5 font-mono-num text-[11px] text-[#666]">
                       {result.meta.durationSeconds.toFixed(1)}s ·{' '}
                       <strong className="text-black">{result.meta.detectedBpm} BPM</strong> ·{' '}
                       <strong className="text-black">
-                        {getKeyInfo(result.meta.detectedKey).label} ({getKeyInfo(result.meta.detectedKey).jianpuLabel})
+                        {getKeyInfo(result.meta.detectedKey).label} (
+                        {getKeyInfo(result.meta.detectedKey).jianpuLabel})
                       </strong>{' '}
                       · <strong className="text-[#16a34a]">{result.meta.totalNotes}</strong> 音符
                     </div>
+                    {result.meta.fallbackReason && (
+                      <div className="mt-0.5 text-[10px] text-[#b45309]">
+                        注：AI 模型回退至增强 DSP（{result.meta.fallbackReason}）
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                {audioBuffer && (
+                {/* Instant A/B Sync Audition Bar */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {audioBuffer && (
+                    <button
+                      type="button"
+                      onClick={() => togglePreview('original')}
+                      className={`flex h-8 items-center gap-1 rounded-full px-3 text-[11px] font-medium transition ${
+                        previewMode === 'original'
+                          ? 'bg-black text-white'
+                          : 'border border-[#e6e6e6] bg-[#f7f7f7] text-black hover:bg-[#ededed]'
+                      }`}
+                    >
+                      {previewMode === 'original' ? (
+                        <Square className="h-3 w-3 fill-current" />
+                      ) : (
+                        <Play className="h-3 w-3 fill-current" />
+                      )}
+                      <span>原音频</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
-                    onClick={toggleOriginalPlay}
-                    className={`flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition ${
-                      isPlayingOriginal
-                        ? 'bg-black text-white'
+                    onClick={() => togglePreview('score')}
+                    className={`flex h-8 items-center gap-1 rounded-full px-3 text-[11px] font-medium transition ${
+                      previewMode === 'score'
+                        ? 'bg-black text-[#76fb91]'
                         : 'border border-[#e6e6e6] bg-[#f7f7f7] text-black hover:bg-[#ededed]'
                     }`}
                   >
-                    {isPlayingOriginal ? (
-                      <>
-                        <Square className="h-3 w-3 fill-current" />
-                        <span>停止原音频</span>
-                      </>
+                    {previewMode === 'score' ? (
+                      <Square className="h-3 w-3 fill-current" />
                     ) : (
-                      <>
-                        <Play className="h-3 w-3 fill-current" />
-                        <span>试听原音频</span>
-                      </>
+                      <Play className="h-3 w-3 fill-current" />
                     )}
+                    <span>试听扒谱</span>
                   </button>
-                )}
+
+                  {audioBuffer && (
+                    <button
+                      type="button"
+                      onClick={() => togglePreview('both')}
+                      className={`flex h-8 items-center gap-1 rounded-full px-3 text-[11px] font-semibold transition ${
+                        previewMode === 'both'
+                          ? 'bg-black text-[#76fb91]'
+                          : 'border border-[#76fb91] bg-[#effff2] text-black hover:bg-[#dcffe3]'
+                      }`}
+                      title="将原声与识别出的乐谱按零点同步叠播，直观检验识别准确度"
+                    >
+                      {previewMode === 'both' ? (
+                        <Square className="h-3 w-3 fill-current" />
+                      ) : (
+                        <Headphones className="h-3 w-3" />
+                      )}
+                      <span>原声+扒谱对比</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
-              <div className="overflow-hidden rounded-[12px] border border-[#ebebeb] bg-white">
-                <canvas ref={specCanvasRef} width={780} height={106} className="block h-[106px] w-full" />
+              <div className="relative overflow-hidden rounded-[12px] border border-[#ebebeb] bg-white">
+                <canvas ref={specCanvasRef} width={780} height={116} className="block h-[116px] w-full" />
+                <span className="pointer-events-none absolute top-1.5 right-2 rounded-full bg-white/85 px-2 py-0.5 text-[10px] text-[#52525b] backdrop-blur-xs">
+                  灰黑频谱 · 荧光绿为识别音符叠加
+                </span>
               </div>
 
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -583,7 +821,10 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 font-semibold text-black">
-                          <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: tr.color }} />
+                          <span
+                            className="h-2 w-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: tr.color }}
+                          />
                           <span className="truncate">{tr.name}</span>
                         </div>
                         <div className="mt-0.5 truncate text-[11px] text-[#73767d]">
@@ -606,7 +847,7 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                     onChange={(e) => setKeepOriginal(e.target.checked)}
                     className="h-3.5 w-3.5 accent-[#0a0a0a]"
                   />
-                  保留原声轨（原声演奏）
+                  保留原声轨（已自动对齐首拍零点）
                 </label>
                 <button
                   type="button"
@@ -618,11 +859,15 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    stopOriginalPlayback();
+                    stopAnyPreview();
                     onImportProject(
                       result.project,
                       keepOriginal && audioBuffer
-                        ? { buffer: audioBuffer, name: fileName || '原声采样' }
+                        ? {
+                            buffer: audioBuffer,
+                            name: fileName || '原声采样',
+                            trimStartSec: result.meta.audioTrimStartSec ?? 0,
+                          }
                         : undefined
                     );
                     onClose();

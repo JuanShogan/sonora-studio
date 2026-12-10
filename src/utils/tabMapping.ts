@@ -24,17 +24,24 @@ export const TAB_TUNINGS: Record<string, TabTuning> = {
 /** 能出 TAB 的乐器（其余乐器回退到吉他标准音，仅作示意） */
 export const TAB_INSTRUMENTS: InstrumentId[] = [
   'acoustic_guitar',
+  'nylon_guitar',
   'electric_guitar',
+  'overdrive_guitar',
+  'ukulele',
   'electric_bass',
+  'upright_bass',
   'pipa',
 ];
 
 export function tuningForInstrument(instrument: InstrumentId): TabTuning {
   switch (instrument) {
     case 'electric_bass':
+    case 'upright_bass':
       return TAB_TUNINGS.bass;
     case 'pipa':
       return TAB_TUNINGS.pipa;
+    case 'ukulele':
+      return TAB_TUNINGS.ukulele;
     default:
       return TAB_TUNINGS.guitar;
   }

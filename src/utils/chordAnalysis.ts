@@ -1,3 +1,4 @@
+import { INSTRUMENT_MAP } from '../data/instruments';
 import { ScoreProject, Track } from '../types/music';
 import { NOTE_NAMES_FLAT, NOTE_NAMES_SHARP } from './musicTheory';
 
@@ -207,7 +208,7 @@ export interface ChordAnalysisOptions {
 }
 
 function isPercussionTrack(track: Track): boolean {
-  return track.instrument === 'drum_kit' || track.instrument === 'tanggu';
+  return Boolean(INSTRUMENT_MAP[track.instrument]?.isPercussion);
 }
 
 function projectLength(tracks: Track[], fallback: number): number {

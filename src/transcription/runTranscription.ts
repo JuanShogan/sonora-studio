@@ -1,11 +1,25 @@
 import { TranscriptionOptions, TranscriptionResult } from '../types/music';
-import { transcribeAudioSamples, TranscriptionProgress } from './audioTranscriber';
+import {
+  DEFAULT_TRANSCRIPTION_OPTIONS,
+  transcribeAudioSamples,
+  TranscriptionProgress,
+} from './audioTranscriber';
+import {
+  decodeNeuralCache,
+  NeuralInferenceCache,
+  transcribeWithNeuralModel,
+} from './neuralTranscriber';
 import type { WorkerMessage, WorkerRequest } from './transcribeWorker';
+
+export interface RunTranscriptionOutput {
+  result: TranscriptionResult;
+  neuralCache?: NeuralInferenceCache;
+}
 
 /**
  * Runs DSP audio transcription inside a dedicated Web Worker (with graceful main-thread fallback).
  */
-export function runAudioTranscription(
+export function runDspTranscription(
   audioBuffer: AudioBuffer,
   fileName: string,
   options: Partial<TranscriptionOptions>,
@@ -60,7 +74,7 @@ export function runAudioTranscription(
       channels,
       sampleRate: audioBuffer.sampleRate,
       fileName,
-      options,
+      options: { ...options, engine: 'dsp' },
     };
 
     worker.postMessage(
@@ -68,4 +82,81 @@ export function runAudioTranscription(
       channels.map((c) => c.buffer)
     );
   });
+}
+
+/**
+ * Unified transcription entry point supporting:
+ * - 'neural' (default): Spotify Basic Pitch CNN neural model (local 916 KB weights) with transparent fallback to DSP
+ * - 'dsp': Upgraded multi-resolution 8192/2048 STFT + whitening + tuning + Viterbi DSP engine in Web Worker
+ */
+export async function runAudioTranscriptionWithCache(
+  audioBuffer: AudioBuffer,
+  fileName: string,
+  optionsInput: Partial<TranscriptionOptions>,
+  onProgress?: (p: TranscriptionProgress) => void,
+  existingNeuralCache?: NeuralInferenceCache | null
+): Promise<RunTranscriptionOutput> {
+  const options: TranscriptionOptions = {
+    ...DEFAULT_TRANSCRIPTION_OPTIONS,
+    ...optionsInput,
+  };
+
+  if (options.engine === 'neural') {
+    if (existingNeuralCache && existingNeuralCache.fileName === fileName) {
+      onProgress?.({ stage: 'decode', progress: 88, detail: '正在基于已缓存神经特征瞬时重解码...' });
+      const result = decodeNeuralCache(existingNeuralCache, options);
+      onProgress?.({
+        stage: 'done',
+        progress: 100,
+        detail: `AI 神经重解码完成：识别 ${result.meta.totalNotes} 音符 · ${result.meta.detectedBpm} BPM`,
+      });
+      return { result, neuralCache: existingNeuralCache };
+    }
+
+    try {
+      const { result, cache } = await transcribeWithNeuralModel(
+        audioBuffer,
+        fileName,
+        options,
+        onProgress
+      );
+      return { result, neuralCache: cache };
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : '神经模型初始化受限';
+      onProgress?.({
+        stage: 'fallback',
+        progress: 12,
+        detail: `AI 模型加载回退 (${reason})，自动切换多分辨率 DSP 增强引擎...`,
+      });
+      const dspResult = await runDspTranscription(
+        audioBuffer,
+        fileName,
+        { ...options, engine: 'dsp' },
+        onProgress
+      );
+      return {
+        result: {
+          ...dspResult,
+          meta: {
+            ...dspResult.meta,
+            fallbackReason: reason,
+          },
+        },
+      };
+    }
+  }
+
+  const result = await runDspTranscription(audioBuffer, fileName, options, onProgress);
+  return { result };
+}
+
+/** Backwards-compatible wrapper returning TranscriptionResult directly */
+export async function runAudioTranscription(
+  audioBuffer: AudioBuffer,
+  fileName: string,
+  options: Partial<TranscriptionOptions>,
+  onProgress?: (p: TranscriptionProgress) => void
+): Promise<TranscriptionResult> {
+  const out = await runAudioTranscriptionWithCache(audioBuffer, fileName, options, onProgress);
+  return out.result;
 }

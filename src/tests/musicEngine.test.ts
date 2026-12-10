@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { PRESET_SCORES } from '../data/presets';
 import { transcribeAudioSamples } from '../transcription/audioTranscriber';
+import { decodeBasicPitchActivations, decodeNeuralCache } from '../transcription/neuralTranscriber';
+import { computeSharedAudioFeatures } from '../transcription/postProcess';
 import { exportScoreToMidi, parseMidiFile } from '../utils/midiCodec';
 import { midiToFreq, midiToJianpu, midiToStaffPitch } from '../utils/musicTheory';
 
@@ -10,13 +12,15 @@ import { midiToFreq, midiToJianpu, midiToStaffPitch } from '../utils/musicTheory
 function synthesizeTestAudio(
   events: { midi: number; startSec: number; durSec: number; amp?: number }[],
   totalSec: number,
-  sampleRate = 22050
+  sampleRate = 22050,
+  detuneCents = 0
 ): Float32Array {
   const len = Math.floor(totalSec * sampleRate);
   const out = new Float32Array(len);
+  const detuneScale = Math.pow(2, detuneCents / 1200);
 
   for (const ev of events) {
-    const f0 = midiToFreq(ev.midi);
+    const f0 = midiToFreq(ev.midi) * detuneScale;
     const amp = ev.amp ?? 0.65;
     const s0 = Math.max(0, Math.floor(ev.startSec * sampleRate));
     const s1 = Math.min(len, Math.floor((ev.startSec + ev.durSec) * sampleRate));
@@ -185,5 +189,114 @@ describe('DSP Audio-to-Score Transcription Engine', () => {
     expect(notes.length).toBeGreaterThanOrEqual(6);
     expect(notes.filter((n) => n.midi === 60).length).toBeGreaterThanOrEqual(2);
     expect(notes.filter((n) => n.midi === 67).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('calibrates +32 cents detuned audio automatically and resolves deep bass semitones cleanly', () => {
+    // Deep bass E1 (28), F1 (29), A1 (33), C2 (36) + mid melody C4 (60), E4 (64), G4 (67) detuned +32 cents!
+    const events = [
+      { midi: 28, startSec: 0.1, durSec: 0.65, amp: 0.78 },
+      { midi: 29, startSec: 0.85, durSec: 0.65, amp: 0.78 },
+      { midi: 33, startSec: 1.6, durSec: 0.65, amp: 0.78 },
+      { midi: 60, startSec: 2.35, durSec: 0.55, amp: 0.8 },
+      { midi: 64, startSec: 3.0, durSec: 0.55, amp: 0.8 },
+      { midi: 67, startSec: 3.65, durSec: 0.55, amp: 0.8 },
+    ];
+    const pcm = synthesizeTestAudio(events, 4.5, 22050, 32);
+    const result = transcribeAudioSamples([pcm], 22050, 'detuned-bass.wav', {
+      mode: 'piano',
+      sensitivity: 0.62,
+      quantizeGrid: 0.25,
+      detectDrums: false,
+      maxPolyphony: 2,
+    });
+
+    expect(result.meta.tuningOffsetCents).toBeGreaterThanOrEqual(20);
+    expect(result.meta.tuningOffsetCents).toBeLessThanOrEqual(42);
+    const detected = new Set(result.project.tracks.flatMap((t) => t.notes.map((n) => n.midi)));
+    expect(detected.has(28)).toBe(true);
+    expect(detected.has(29)).toBe(true);
+    expect(detected.has(60)).toBe(true);
+    expect(detected.has(64)).toBe(true);
+    expect(detected.has(67)).toBe(true);
+  });
+
+  it('handles wide dynamic contrast (quiet verse + loud chorus) without wiping out quiet notes', () => {
+    const events = [
+      // Quiet intro (0.18 amp)
+      { midi: 60, startSec: 0.15, durSec: 0.45, amp: 0.18 },
+      { midi: 64, startSec: 0.7, durSec: 0.45, amp: 0.18 },
+      { midi: 67, startSec: 1.25, durSec: 0.45, amp: 0.18 },
+      // Loud chorus 3.5 seconds later (0.98 amp)
+      { midi: 72, startSec: 4.5, durSec: 0.45, amp: 0.98 },
+      { midi: 71, startSec: 5.05, durSec: 0.45, amp: 0.98 },
+      { midi: 69, startSec: 5.6, durSec: 0.45, amp: 0.98 },
+    ];
+    const pcm = synthesizeTestAudio(events, 6.4, 22050);
+    const result = transcribeAudioSamples([pcm], 22050, 'dynamic-contrast.wav', {
+      mode: 'melody',
+      sensitivity: 0.58,
+      quantizeGrid: 0.25,
+      detectDrums: false,
+      maxPolyphony: 1,
+    });
+
+    const detected = result.project.tracks[0].notes.map((n) => n.midi);
+    // Must detect quiet intro notes AND loud chorus notes
+    expect(detected).toContain(60);
+    expect(detected).toContain(64);
+    expect(detected).toContain(72);
+    expect(detected).toContain(69);
+  });
+});
+
+describe('Basic Pitch Neural Activation Decoder & Instant Cache Redecode', () => {
+  it('decodes polyphonic neural activations without mutating cached arrays and handles silent audio safely', () => {
+    const nFrames = 140;
+    const frames: Float32Array[] = Array.from({ length: nFrames }, () => new Float32Array(88));
+    const onsets: Float32Array[] = Array.from({ length: nFrames }, () => new Float32Array(88));
+
+    // Note 1: C4 (midi 60 -> bin 39), frames 10..45 with clear onset at 10
+    onsets[10][39] = 0.85;
+    for (let t = 10; t <= 45; t++) frames[t][39] = 0.78;
+
+    // Note 2: E4 (midi 64 -> bin 43), soft legato sustain with no explicit onset (melodiaTrick recovery)
+    for (let t = 55; t <= 95; t++) frames[t][43] = 0.62;
+
+    // Note 3: Low Bass C2 (midi 36 -> bin 15), frames 10..60
+    onsets[10][15] = 0.8;
+    for (let t = 10; t <= 60; t++) frames[t][15] = 0.72;
+
+    const decodedFull = decodeBasicPitchActivations(frames, onsets, {
+      sensitivity: 0.6,
+      minNoteMs: 70,
+      pitchRange: 'full',
+    });
+    expect(decodedFull.map((n) => n.midi)).toContain(60);
+    expect(decodedFull.map((n) => n.midi)).toContain(64);
+    expect(decodedFull.map((n) => n.midi)).toContain(36);
+
+    // Ensure cached arrays were NOT mutated in-place (re-decoding vocal range must still work cleanly)
+    expect(frames[10][39]).toBeCloseTo(0.78, 5);
+    const decodedVocal = decodeBasicPitchActivations(frames, onsets, {
+      sensitivity: 0.6,
+      minNoteMs: 70,
+      pitchRange: 'vocal',
+    });
+    expect(decodedVocal.map((n) => n.midi)).toContain(60);
+    expect(decodedVocal.map((n) => n.midi)).not.toContain(36);
+
+    // Silent input must return [] with zero NaNs
+    const emptyFrames = Array.from({ length: 40 }, () => new Float32Array(88));
+    const emptyOnsets = Array.from({ length: 40 }, () => new Float32Array(88));
+    expect(decodeBasicPitchActivations(emptyFrames, emptyOnsets, { sensitivity: 0.7, minNoteMs: 70 })).toEqual([]);
+
+    // Full cache decode builds multi-track ScoreProject cleanly
+    const features = computeSharedAudioFeatures(new Float32Array(22050 * 2), 22050);
+    const res = decodeNeuralCache(
+      { fileName: 'neural-demo.wav', frames, onsets, features },
+      { mode: 'multitrack', sensitivity: 0.6, quantizeGrid: 0.25, detectDrums: false }
+    );
+    expect(res.meta.engineUsed).toBe('neural');
+    expect(res.meta.totalNotes).toBeGreaterThanOrEqual(3);
   });
 });

@@ -56,6 +56,9 @@ class SonoraAudioEngine {
   private listeners = new Set<PlaybackListener>();
   private liveNotes = new Map<string, LiveNoteHandle>();
   private audioNodes: AudioBufferSourceNode[] = [];
+  private previewHandles: LiveNoteHandle[] = [];
+  private previewAudioNode: AudioBufferSourceNode | null = null;
+  private previewStopTimer: number | null = null;
 
   public ensureContext(): AudioContext {
     if (!this.ctx) {
@@ -408,7 +411,7 @@ class SonoraAudioEngine {
   }
 
   /**
-   * Play a short musical arpeggio audition when switching instruments in the picker.
+   * Play a musical audition phrase tailored to any of the 53 instruments' natural register & style.
    */
   public previewInstrumentDemo(instrument: InstrumentId) {
     const ctx = this.ensureContext();
@@ -416,13 +419,23 @@ class SonoraAudioEngine {
     const inst = INSTRUMENT_MAP[instrument];
     const now = ctx.currentTime;
     if (inst?.isPercussion) {
-      const pattern = [
-        [36, 0],
-        [42, 0.14],
-        [38, 0.28],
-        [42, 0.42],
-        [49, 0.56],
-      ];
+      const pattern =
+        instrument === 'drum_808'
+          ? [
+              [36, 0],
+              [42, 0.13],
+              [39, 0.26],
+              [56, 0.39],
+              [36, 0.52],
+              [46, 0.64],
+            ]
+          : [
+              [36, 0],
+              [42, 0.14],
+              [38, 0.28],
+              [42, 0.42],
+              [49, 0.56],
+            ];
       pattern.forEach(([m, dt]) => {
         scheduleInstrumentNote(ctx, this.masterGain!, this.reverbNode, {
           instrument,
@@ -436,22 +449,181 @@ class SonoraAudioEngine {
       return;
     }
 
-    const demoNotes =
-      instrument === 'electric_bass' || instrument === 'cello'
-        ? [45, 52, 57]
-        : instrument === 'guzheng' || instrument === 'dizi' || instrument === 'pipa' || instrument === 'erhu' || instrument === 'bianzhong'
-          ? [62, 66, 69, 74] // D major pentatonic
-          : [60, 64, 67, 72];
+    // Lush sustained pads / choir / string ensemble / organs sound best with a rich chord bloom
+    if (
+      instrument === 'string_ensemble' ||
+      instrument === 'choir_pad' ||
+      instrument === 'synth_pad' ||
+      instrument === 'synth_warm_pad' ||
+      instrument === 'pipe_organ'
+    ) {
+      const chord = instrument === 'choir_pad' ? [60, 64, 67, 72] : [48, 55, 60, 64, 67];
+      chord.forEach((m, idx) => {
+        scheduleInstrumentNote(ctx, this.masterGain!, this.reverbNode, {
+          instrument,
+          midi: m,
+          startTime: now + idx * 0.035,
+          durationSec: 0.95,
+          velocity: 0.72,
+          volume: 0.78,
+        });
+      });
+      return;
+    }
+
+    let demoNotes: number[];
+    let step = 0.11;
+    let noteDur = 0.55;
+
+    if (
+      instrument === 'electric_bass' ||
+      instrument === 'upright_bass' ||
+      instrument === 'synth_sub_bass' ||
+      instrument === 'synth_acid_bass'
+    ) {
+      demoNotes = [36, 43, 46, 48];
+      step = 0.14;
+      noteDur = 0.32;
+    } else if (instrument === 'timpani') {
+      demoNotes = [43, 43, 48, 55];
+      step = 0.18;
+      noteDur = 0.65;
+    } else if (instrument === 'cello' || instrument === 'matouqin' || instrument === 'french_horn') {
+      demoNotes = [48, 55, 57, 60];
+      step = 0.15;
+      noteDur = 0.65;
+    } else if (instrument === 'handpan') {
+      demoNotes = [50, 57, 60, 62, 65, 69];
+      step = 0.12;
+      noteDur = 0.95;
+    } else if (
+      instrument === 'guzheng' ||
+      instrument === 'guqin' ||
+      instrument === 'dizi' ||
+      instrument === 'xiao' ||
+      instrument === 'pipa' ||
+      instrument === 'yangqin' ||
+      instrument === 'erhu' ||
+      instrument === 'suona' ||
+      instrument === 'sheng' ||
+      instrument === 'bianzhong'
+    ) {
+      demoNotes = instrument === 'guqin' ? [50, 55, 57, 62] : [62, 66, 69, 74];
+      step = instrument === 'guqin' ? 0.18 : 0.11;
+    } else if (instrument === 'ukulele' || instrument === 'kalimba' || instrument === 'music_box') {
+      demoNotes = [67, 72, 76, 79];
+      step = 0.1;
+    } else if (instrument === 'chiptune_lead') {
+      demoNotes = [60, 64, 67, 72, 76, 72];
+      step = 0.08;
+      noteDur = 0.18;
+    } else {
+      demoNotes = [60, 64, 67, 72];
+    }
+
     demoNotes.forEach((m, idx) => {
       scheduleInstrumentNote(ctx, this.masterGain!, this.reverbNode, {
         instrument,
         midi: m,
-        startTime: now + idx * 0.11,
-        durationSec: 0.55,
-        velocity: 0.8,
+        startTime: now + idx * step,
+        durationSec: noteDur,
+        velocity: 0.82,
         volume: 0.84,
       });
     });
+  }
+
+  /**
+   * One-shot audition of a transcribed ScoreProject (optionally synced with the original AudioBuffer)
+   * right inside the AudioTranscriberModal for instant A/B accuracy comparison!
+   */
+  public previewTranscribedProject(
+    project: ScoreProject,
+    options: {
+      originalBuffer?: AudioBuffer | null;
+      trimStartSec?: number;
+      playOriginal?: boolean;
+      playScore?: boolean;
+      maxSeconds?: number;
+      onEnded?: () => void;
+    } = {}
+  ) {
+    this.stopPreviewProject();
+    const ctx = this.ensureContext();
+    if (!this.masterGain) return;
+
+    const {
+      originalBuffer = null,
+      trimStartSec = 0,
+      playOriginal = false,
+      playScore = true,
+      maxSeconds = 18,
+      onEnded,
+    } = options;
+
+    const now = ctx.currentTime + 0.04;
+    const secPerBeat = 60 / Math.max(40, project.bpm || 110);
+    let maxEndSec = 0;
+
+    if (playOriginal && originalBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = originalBuffer;
+      const g = ctx.createGain();
+      g.gain.value = playScore ? 0.45 : 0.9;
+      src.connect(g);
+      g.connect(this.masterGain);
+      const safeTrim = Math.max(0, Math.min(originalBuffer.duration - 0.05, trimStartSec));
+      const playDur = Math.min(maxSeconds, Math.max(0.1, originalBuffer.duration - safeTrim));
+      src.start(now, safeTrim, playDur);
+      this.previewAudioNode = src;
+      maxEndSec = Math.max(maxEndSec, playDur);
+    }
+
+    if (playScore) {
+      for (const track of project.tracks) {
+        if (track.muted) continue;
+        const isDrum = INSTRUMENT_MAP[track.instrument]?.isPercussion;
+        for (const note of track.notes) {
+          const offsetSec = note.startBeat * secPerBeat;
+          if (offsetSec >= maxSeconds) continue;
+          const durSec = Math.min(maxSeconds - offsetSec, Math.max(0.08, note.durationBeats * secPerBeat));
+          const handle = scheduleInstrumentNote(ctx, this.masterGain, this.reverbNode, {
+            instrument: track.instrument,
+            midi: Math.max(12, Math.min(108, note.midi + (isDrum ? 0 : track.transpose))),
+            startTime: now + offsetSec,
+            durationSec: durSec,
+            velocity: note.velocity,
+            volume: track.volume * (playOriginal ? 0.85 : 0.95),
+            pan: track.pan,
+          });
+          this.previewHandles.push(handle);
+          maxEndSec = Math.max(maxEndSec, offsetSec + durSec);
+        }
+      }
+    }
+
+    const totalMs = Math.max(400, Math.ceil((maxEndSec + 0.35) * 1000));
+    this.previewStopTimer = window.setTimeout(() => {
+      this.stopPreviewProject();
+      onEnded?.();
+    }, totalMs);
+  }
+
+  public stopPreviewProject() {
+    if (this.previewStopTimer !== null) {
+      clearTimeout(this.previewStopTimer);
+      this.previewStopTimer = null;
+    }
+    if (this.previewAudioNode) {
+      try {
+        this.previewAudioNode.stop();
+      } catch {
+        // ignore
+      }
+      this.previewAudioNode = null;
+    }
+    this.previewHandles.forEach((h) => h.stop());
+    this.previewHandles = [];
   }
 
   /**
@@ -548,7 +720,8 @@ class SonoraAudioEngine {
       clipGain.gain.value = Math.max(0, track.volume) * Math.max(0, track.audio.gain ?? 1);
       source.connect(clipGain);
       clipGain.connect(master);
-      source.start(0.08 + Math.max(0, track.audio.startBeat) * secPerBeat);
+      const trim = Math.max(0, Math.min(buffer.duration, track.audio.trimStartSec ?? 0));
+      source.start(0.08 + Math.max(0, track.audio.startBeat) * secPerBeat, trim);
     }
 
     const rendered = await offline.startRendering();

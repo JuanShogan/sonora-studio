@@ -89,17 +89,26 @@ export function fftRadix2(re: Float32Array, im: Float32Array): void {
   }
 }
 
+function sinc(x: number): number {
+  if (Math.abs(x) < 1e-8) return 1;
+  const px = Math.PI * x;
+  return Math.sin(px) / px;
+}
+
 /**
- * Mix multi-channel audio down to mono and resample cleanly to targetSampleRate.
+ * Mix multi-channel audio down to mono, remove DC offset, apply RMS-aware normalization,
+ * and anti-aliased windowed-sinc (Lanczos-3) resample to targetSampleRate.
  */
 export function downmixAndResample(
   channels: Float32Array[],
   sourceSampleRate: number,
   targetSampleRate: number,
-  maxDurationSec = 150
+  maxDurationSec = 180
 ): Float32Array {
   if (channels.length === 0) return new Float32Array(0);
   const srcLen = Math.min(channels[0].length, Math.floor(sourceSampleRate * maxDurationSec));
+  if (srcLen <= 0) return new Float32Array(0);
+
   const mono = new Float32Array(srcLen);
   const invCh = 1 / channels.length;
   for (let ch = 0; ch < channels.length; ch++) {
@@ -109,16 +118,34 @@ export function downmixAndResample(
     }
   }
 
-  // Normalize peak safely so quiet recordings transcribe reliably
+  // Remove DC offset so low-frequency FFT bins aren't polluted
+  let dc = 0;
+  for (let i = 0; i < srcLen; i++) dc += mono[i];
+  dc /= srcLen;
+
   let peak = 0;
+  let sumSq = 0;
   for (let i = 0; i < srcLen; i++) {
-    const a = Math.abs(mono[i]);
+    const v = mono[i] - dc;
+    mono[i] = v;
+    const a = Math.abs(v);
     if (a > peak) peak = a;
+    sumSq += v * v;
   }
+
+  // RMS-aware loudness normalization (with soft peak safety) so one transient click
+  // does not crush quiet verses or phone recordings
   if (peak > 1e-5) {
-    const scale = 0.92 / peak;
+    const rms = Math.sqrt(sumSq / srcLen);
+    const targetRms = 0.18;
+    const rmsGain = rms > 1e-5 ? targetRms / rms : 1;
+    const peakLimitGain = 0.94 / peak;
+    // Allow mild soft clipping only when peak-to-RMS crest factor is huge (e.g. a lone mic pop)
+    const desiredGain = Math.min(peakLimitGain * 2.2, Math.max(peakLimitGain, rmsGain));
+    const useSoftClip = desiredGain > peakLimitGain * 1.05;
     for (let i = 0; i < srcLen; i++) {
-      mono[i] *= scale;
+      const scaled = mono[i] * desiredGain;
+      mono[i] = useSoftClip ? Math.tanh(scaled * 1.05) * 0.94 : scaled;
     }
   }
 
@@ -131,27 +158,42 @@ export function downmixAndResample(
   const out = new Float32Array(outLen);
 
   if (ratio > 1) {
-    // Box-averaged decimation acts as lightweight lowpass anti-aliasing filter
+    // Low-pass windowed-sinc (Lanczos a=3) anti-aliasing decimation
+    const a = 3;
+    const cutoff = 0.94 / ratio; // slightly below target Nyquist
+    const halfWidth = Math.ceil(a * ratio);
     for (let i = 0; i < outLen; i++) {
-      const start = i * ratio;
-      const end = Math.min(srcLen, (i + 1) * ratio);
-      const s0 = Math.floor(start);
-      const s1 = Math.max(s0 + 1, Math.ceil(end));
-      let sum = 0;
-      for (let j = s0; j < s1; j++) {
-        sum += mono[j];
+      const center = i * ratio;
+      const s0 = Math.max(0, Math.floor(center - halfWidth));
+      const s1 = Math.min(srcLen - 1, Math.ceil(center + halfWidth));
+      let acc = 0;
+      let wSum = 0;
+      for (let j = s0; j <= s1; j++) {
+        const dx = (j - center) / ratio;
+        if (Math.abs(dx) >= a) continue;
+        const w = sinc(dx * 0.94) * sinc(dx / a);
+        acc += mono[j] * w;
+        wSum += w;
       }
-      out[i] = sum / (s1 - s0);
+      out[i] = wSum > 1e-6 ? acc / wSum : (mono[Math.min(srcLen - 1, Math.round(center))] ?? 0);
+      // Avoid unused cutoff warning via exact ratio scaling above
+      void cutoff;
     }
   } else {
-    // Linear upsampling
+    // Cubic Hermite interpolation for clean upsampling
     for (let i = 0; i < outLen; i++) {
       const pos = i * ratio;
       const idx = Math.floor(pos);
-      const frac = pos - idx;
-      const a = mono[idx] ?? 0;
-      const b = mono[Math.min(srcLen - 1, idx + 1)] ?? a;
-      out[i] = a + (b - a) * frac;
+      const t = pos - idx;
+      const y0 = mono[Math.max(0, idx - 1)] ?? 0;
+      const y1 = mono[idx] ?? 0;
+      const y2 = mono[Math.min(srcLen - 1, idx + 1)] ?? y1;
+      const y3 = mono[Math.min(srcLen - 1, idx + 2)] ?? y2;
+      const c0 = y1;
+      const c1 = 0.5 * (y2 - y0);
+      const c2 = y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3;
+      const c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+      out[i] = ((c3 * t + c2) * t + c1) * t + c0;
     }
   }
 

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Circle, Disc, Keyboard, Music2, Sparkles } from 'lucide-react';
 import { audioEngine } from '../audio/audioEngine';
-import { DRUM_KIT_PADS, INSTRUMENT_MAP, TANGGU_PADS } from '../data/instruments';
+import { DRUM_808_PADS, DRUM_KIT_PADS, INSTRUMENT_MAP, TANGGU_PADS } from '../data/instruments';
 import { KeySignature, Track } from '../types/music';
 import { isBlackKey, midiToJianpu, midiToNoteName } from '../utils/musicTheory';
 
@@ -91,14 +91,23 @@ export const VirtualInstrumentDeck: React.FC<VirtualInstrumentDeckProps> = ({
       if (surfaceOverride === 'drums') return 'keyboard';
       return surfaceOverride;
     }
-    if (track?.instrument === 'guzheng' || track?.instrument === 'harp') return 'strings';
+    if (
+      track?.instrument === 'guzheng' ||
+      track?.instrument === 'harp' ||
+      track?.instrument === 'guqin' ||
+      track?.instrument === 'kalimba' ||
+      track?.instrument === 'handpan'
+    ) {
+      return 'strings';
+    }
     return 'keyboard';
   }, [isPercussion, surfaceOverride, hasStrings, track?.instrument]);
 
-  const drumPads = useMemo(
-    () => (track?.instrument === 'tanggu' ? TANGGU_PADS : DRUM_KIT_PADS),
-    [track?.instrument]
-  );
+  const drumPads = useMemo(() => {
+    if (track?.instrument === 'tanggu') return TANGGU_PADS;
+    if (track?.instrument === 'drum_808') return DRUM_808_PADS;
+    return DRUM_KIT_PADS;
+  }, [track?.instrument]);
 
   const triggerNoteDown = useCallback(
     (midi: number, sourceKey: string) => {
@@ -256,7 +265,17 @@ export const VirtualInstrumentDeck: React.FC<VirtualInstrumentDeckProps> = ({
                   }`}
                 >
                   <Sparkles className="h-3 w-3" />
-                  <span>{track.instrument === 'guzheng' ? '古筝刮奏弦' : '拨弦'}</span>
+                  <span>
+                    {track.instrument === 'guzheng'
+                      ? '古筝刮奏弦'
+                      : track.instrument === 'guqin'
+                        ? '古琴七弦'
+                        : track.instrument === 'handpan'
+                          ? '手碟音舌'
+                          : track.instrument === 'kalimba'
+                            ? '卡林巴音片'
+                            : '拨弦'}
+                  </span>
                 </button>
               )}
             </div>

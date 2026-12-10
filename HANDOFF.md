@@ -36,14 +36,18 @@ git push origin main
 | 目录 / 文件 | 职责 |
 | :--- | :--- |
 | `src/types/music.ts` | 核心乐谱模型（`ScoreProject`, `Track`, `NoteEvent`, `InstrumentId`, `TranscriptionOptions`） |
-| `src/data/instruments.ts` | 19 种模拟乐器元数据（现代流行 7 / 古典管弦 6 / 国风民乐 6）、GM 音色映射与鼓垫配置 |
+| `src/data/instruments.ts` | 53 种模拟乐器元数据（流行与爵士 12 / 古典管弦 16 / 国风与世界 14 / 电子合成 11）、GM 音色映射与爵士/堂鼓/TR-808 鼓垫配置 |
 | `src/data/presets.ts` | 5 首内置多轨示范曲（《青花韵》《D 大调卡农》《晴空漫步》《星夜编钟》《小星星》） |
-| `src/audio/karplusStrong.ts` | Karplus-Strong 物理拨弦算法（木/电吉他、古筝、琵琶、竖琴） |
-| `src/audio/instrumentSynth.ts` | 19 种乐器 Web Audio 合成器（同时兼容实时 `AudioContext` 与离线 `OfflineAudioContext`） |
-| `src/audio/audioEngine.ts` | 单例音频引擎：音乐厅卷积混响、25ms lookahead 调度器、实时频谱分析与立体声 WAV 离线渲染 |
-| `src/transcription/fft.ts` | Radix-2 FFT、重采样混音与波形峰值提取 |
-| `src/transcription/audioTranscriber.ts` | 纯 TS DSP 音频扒谱引擎：中心对齐 STFT、HPSS 谐波打击分离、BPM 测速、迭代谐波梳多音追踪、同音再起音切分、Krumhansl 调性检测与智能分轨 |
-| `src/transcription/transcribeWorker.ts` | Web Worker 后台分析封装，防止长音频分析阻塞主线程 |
+| `src/audio/karplusStrong.ts` | Karplus-Strong 物理拨弦算法（木/古典/电/失真吉他、尤克里里、大键琴、古筝、古琴、琵琶、扬琴、竖琴） |
+| `src/audio/percussionSynth.ts` | 3 套完整打击乐合成引擎（原声爵士鼓、中国堂鼓民乐打击、TR-808 电子鼓机） |
+| `src/audio/instrumentSynth.ts` | 53 种乐器 Web Audio 物理/共振峰/加性/模态合成器（同时兼容实时 `AudioContext` 与离线 `OfflineAudioContext`） |
+| `src/audio/audioEngine.ts` | 单例音频引擎：音乐厅卷积混响、25ms lookahead 调度器、原声轨零点对齐、模态内 A/B 试听与立体声 WAV 离线渲染 |
+| `src/transcription/fft.ts` | Radix-2 FFT、Lanczos-3 抗混叠重采样、RMS 动态归一化与波形峰值提取 |
+| `src/transcription/postProcess.ts` | 共享音频后处理：多频段起音与抛物线插值亚帧 BPM 测速、HPSS 鼓组提取、谐波鬼音抑制、Krumhansl 调性检测与声部流畅分轨 |
+| `src/transcription/neuralTranscriber.ts` | Spotify Basic Pitch 本地神经网络扒谱引擎（916 KB 模型置于 `public/models/basic-pitch/`，显式张量释放 + 缓存瞬时重解码） |
+| `src/transcription/audioTranscriber.ts` | 多分辨率 DSP 增强扒谱引擎：8192/2048 双分辨率 STFT、频谱白化、自动音准校准、精确谐波梳、局部动态阈值与维特比旋律追踪 |
+| `src/transcription/runTranscription.ts` | 神经扒谱 + 多分辨率 DSP 双引擎调度（支持缓存重解码与无缝回退） |
+| `src/transcription/transcribeWorker.ts` | Web Worker 后台分析封装，防止长音频 DSP 分析阻塞主线程 |
 | `src/utils/midiCodec.ts` | 标准 SMF Format 0/1 MIDI 解析与导出 |
 | `src/utils/musicTheory.ts` | 频率/MIDI 换算、简谱（相对调号升降号与高低音点）、五线谱自然音级与调号映射 |
 | `src/components/PianoRollView.tsx` | 钢琴卷帘窗（拖拽音高/时值、量化吸附、他轨参考、实时高亮） |

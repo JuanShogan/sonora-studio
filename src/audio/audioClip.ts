@@ -33,7 +33,9 @@ export function audioClipBeats(durationSeconds: number, bpm: number): number {
 }
 
 export function clipEndBeat(clip: AudioClipSource, bpm: number): number {
-  return Math.max(0, clip.startBeat) + audioClipBeats(clip.durationSeconds, bpm);
+  const trim = Math.max(0, Math.min(clip.durationSeconds, clip.trimStartSec ?? 0));
+  const playableSec = Math.max(0, clip.durationSeconds - trim);
+  return Math.max(0, clip.startBeat) + audioClipBeats(playableSec, bpm);
 }
 
 /**
@@ -47,11 +49,14 @@ export function clipPlaybackWindow(
 ): { whenOffsetSec: number; offsetSec: number; durationSec: number } | null {
   const secPerBeat = 60 / (bpm > 0 ? bpm : 120);
   const startBeat = Math.max(0, clip.startBeat);
-  const endBeat = startBeat + audioClipBeats(clip.durationSeconds, bpm);
+  const trim = Math.max(0, Math.min(clip.durationSeconds, clip.trimStartSec ?? 0));
+  const playableSec = Math.max(0, clip.durationSeconds - trim);
+  const endBeat = startBeat + audioClipBeats(playableSec, bpm);
   const beat = Math.max(0, fromBeat);
   if (beat >= endBeat - 1e-6) return null;
 
-  const offsetSec = Math.max(0, (beat - startBeat) * secPerBeat);
+  const relOffsetSec = Math.max(0, (beat - startBeat) * secPerBeat);
+  const offsetSec = trim + relOffsetSec;
   const whenOffsetSec = Math.max(0, (startBeat - beat) * secPerBeat);
   const durationSec = Math.max(0, clip.durationSeconds - offsetSec);
   if (durationSec <= 0.005) return null;
@@ -63,7 +68,7 @@ export function clipPlaybackWindow(
 export function createAudioClipTrack(
   buffer: AudioBuffer,
   name: string,
-  options: { startBeat?: number; gain?: number; color?: string } = {}
+  options: { startBeat?: number; trimStartSec?: number; gain?: number; color?: string } = {}
 ): Track {
   const clip: AudioClipSource = {
     id: createId('clip'),
@@ -71,6 +76,7 @@ export function createAudioClipTrack(
     durationSeconds: buffer.duration,
     sampleRate: buffer.sampleRate,
     startBeat: Math.max(0, options.startBeat ?? 0),
+    trimStartSec: options.trimStartSec && options.trimStartSec > 0.005 ? options.trimStartSec : undefined,
     gain: options.gain ?? 1,
   };
 
