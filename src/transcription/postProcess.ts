@@ -1,8 +1,10 @@
 import {
   InstrumentId,
   KeySignature,
+  MasteringSettings,
   NoteEvent,
   ScoreProject,
+  SourceToneProfile,
   Track,
   TranscriptionEngine,
   TranscriptionOptions,
@@ -12,6 +14,7 @@ import {
 import { createId, midiToFreq } from '../utils/musicTheory';
 import { computeWaveformPeaks, fftRadix2, getHannWindow } from './fft';
 import { refineNotes } from './noteRefinement';
+import { applySourceDynamics, buildMasteringFromProfile, describeMastering } from '../audio/toneMatch';
 
 import {
   computeTrackTimbreProfile,
@@ -871,6 +874,8 @@ export interface BuildProjectExtras {
   engineUsed: TranscriptionEngine;
   tuningOffsetCents?: number;
   fallbackReason?: string;
+  /** 原曲音色画像：有它才能做音色匹配母带 */
+  toneProfile?: SourceToneProfile;
 }
 
 /**
@@ -1193,15 +1198,27 @@ export function buildTranscribedProject(
   const cleanTitle = fileName.replace(/\.[^.]+$/, '') || '音频扒谱作品';
   const modeLabel = extras.engineUsed === 'neural' ? 'Basic Pitch AI 神经扒谱' : '多分辨率 DSP 扒谱';
 
+  // 用原曲响度曲线重写力度 + 生成音色匹配母带参数
+  const toneProfile = extras.toneProfile;
+  const finalTracks = toneProfile
+    ? applySourceDynamics(tracks, toneProfile, detectedBpm, quantizeOriginSec)
+    : tracks;
+  let mastering: MasteringSettings | undefined;
+  if (toneProfile) {
+    mastering = { ...buildMasteringFromProfile(toneProfile), sourceOffsetSec: quantizeOriginSec };
+  }
+
   const project: ScoreProject = {
     id: createId('proj'),
     title: `${cleanTitle} (扒谱)`,
-    subtitle: `${modeLabel} · ${detectedBpm} BPM · ${tracks.length} 轨道 · ${totalNotes} 音符`,
+    subtitle: `${modeLabel} · ${detectedBpm} BPM · ${finalTracks.length} 轨道 · ${totalNotes} 音符`,
     bpm: detectedBpm,
     timeSignature: { numerator: 4, denominator: 4 },
     keySignature: detectedKey,
-    tracks,
+    tracks: finalTracks,
     sourceAudioName: fileName,
+    mastering,
+    toneProfile,
   };
 
   return {
@@ -1218,6 +1235,8 @@ export function buildTranscribedProject(
       audioTrimStartSec: quantizeOriginSec,
       tuningOffsetCents: extras.tuningOffsetCents ?? 0,
       fallbackReason: extras.fallbackReason,
+      toneProfile,
+      masteringSummary: mastering ? describeMastering(mastering) : undefined,
     },
   };
 }

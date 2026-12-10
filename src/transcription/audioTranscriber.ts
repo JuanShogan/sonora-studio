@@ -3,6 +3,7 @@ import {
   TranscriptionResult,
 } from '../types/music';
 import { midiToFreq } from '../utils/musicTheory';
+import { analyzeSourceTone } from '../audio/toneMatch';
 import { downmixAndResample, fftRadix2, getHannWindow } from './fft';
 import {
   buildTranscribedProject,
@@ -362,6 +363,9 @@ export function transcribeAudioSamples(
   };
 
   onProgress?.({ stage: 'resample', progress: 8, detail: '正在抗混叠重采样与动态响度归一化...' });
+
+  // 原曲音色画像（立体声原始采样上统计，保留真实宽度信息）
+  const toneProfile = analyzeSourceTone(channels, sourceSampleRate);
 
   const sampleRate = 22050;
   const samples = downmixAndResample(channels, sourceSampleRate, sampleRate, 150);
@@ -823,6 +827,7 @@ export function transcribeAudioSamples(
   const result = buildTranscribedProject(stabilizedNotes, features, fileName, options, {
     engineUsed: 'dsp',
     tuningOffsetCents,
+    toneProfile,
   });
 
   onProgress?.({

@@ -195,6 +195,27 @@ const REVERB_MAP: Record<InstrumentId, number> = {
   synth_acid_bass: 0.12,
   chiptune_lead: 0.14,
   drum_808: 0.12,
+  // ===== Extended Timbres =====
+  soft_string_pad: 0.55,
+  analog_string_machine: 0.46,
+  choir_aah: 0.58,
+  vocal_oh_pad: 0.6,
+  bowed_glass: 0.52,
+  tape_piano: 0.34,
+  rhodes_pad: 0.42,
+  bass_flute: 0.4,
+  duduk: 0.42,
+  bansuri: 0.42,
+  hammered_dulcimer: 0.38,
+  autoharp: 0.4,
+  harp_harmonics: 0.5,
+  singing_bowl: 0.6,
+  waterphone: 0.6,
+  wind_chimes: 0.5,
+  kalimba_soft: 0.34,
+  ambient_drone: 0.62,
+  dark_pad: 0.58,
+  sub_drone: 0.08,
 };
 
 function createTrackOutput(
@@ -2496,6 +2517,960 @@ export function scheduleInstrumentNote(
       osc.stop(tailEnd);
       vib.stop(tailEnd);
       registerStop(env.gain, [osc, vib], release);
+      break;
+    }
+
+    // ============================================================
+    // Extended Timbres：宽 / 暗 / 暖 / 氛围向音色
+    // ============================================================
+
+    case 'soft_string_pad': {
+      // 加弱音器的弦乐群：慢起音、低通压暗、多层微失谐形成宽声场
+      const release = 1.15;
+      const tailEnd = t + dur + release + 0.1;
+      const attack = Math.min(0.75, 0.28 + dur * 0.22);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = 0.6;
+      lp.frequency.setValueAtTime(Math.min(900, freq * 2.2), t);
+      lp.frequency.linearRampToValueAtTime(Math.min(2600, freq * (3.4 + vel * 2.2)), t + attack);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.3, t + attack);
+      env.gain.setTargetAtTime(vel * 0.2, t + attack, 0.35);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3.2);
+
+      lp.connect(env);
+      env.connect(trackOut);
+
+      const nodes: OscillatorNode[] = [];
+      [-9, -3, 4, 11].forEach((cents) => {
+        const o = ctx.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(freq, t);
+        o.detune.setValueAtTime(cents, t);
+        o.connect(lp);
+        o.start(t);
+        o.stop(tailEnd);
+        nodes.push(o);
+      });
+      registerStop(env.gain, nodes, release);
+      break;
+    }
+
+    case 'analog_string_machine': {
+      // Solina 风格三段分频弦乐：16' + 8' + 4' 三组锯齿叠加 + 合唱感低通
+      const release = 0.75;
+      const tailEnd = t + dur + release + 0.08;
+      const attack = Math.min(0.42, 0.1 + dur * 0.16);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = 1.4;
+      lp.frequency.setValueAtTime(Math.min(1100, freq * 3), t);
+      lp.frequency.linearRampToValueAtTime(Math.min(4200, freq * (4.5 + vel * 3)), t + attack + 0.12);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.26, t + attack);
+      env.gain.setTargetAtTime(vel * 0.19, t + attack, 0.4);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+
+      lp.connect(env);
+      env.connect(trackOut);
+
+      const nodes: OscillatorNode[] = [];
+      const ratios = [0.5, 1, 2];
+      const gains = [0.5, 1, 0.42];
+      ratios.forEach((ratio, i) => {
+        [-6, 7].forEach((cents) => {
+          const o = ctx.createOscillator();
+          o.type = 'sawtooth';
+          o.frequency.setValueAtTime(freq * ratio, t);
+          o.detune.setValueAtTime(cents, t);
+          const g = ctx.createGain();
+          g.gain.value = gains[i] * 0.5;
+          o.connect(g);
+          g.connect(lp);
+          o.start(t);
+          o.stop(tailEnd);
+          nodes.push(o);
+        });
+      });
+      registerStop(env.gain, nodes, release);
+      break;
+    }
+
+    case 'choir_aah': {
+      // 人声 "Ah"：三共振峰带通叠加 + 气声 + 延迟颤音
+      const release = 0.85;
+      const tailEnd = t + dur + release + 0.1;
+      const attack = Math.min(0.55, 0.16 + dur * 0.2);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.34, t + attack);
+      env.gain.setTargetAtTime(vel * 0.26, t + attack, 0.45);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+      env.connect(trackOut);
+
+      const src = ctx.createOscillator();
+      src.type = 'sawtooth';
+      src.frequency.setValueAtTime(freq, t);
+      const src2 = ctx.createOscillator();
+      src2.type = 'sawtooth';
+      src2.frequency.setValueAtTime(freq, t);
+      src2.detune.setValueAtTime(8, t);
+
+      const vib = ctx.createOscillator();
+      vib.frequency.value = 5.2;
+      const vibG = ctx.createGain();
+      vibG.gain.setValueAtTime(0, t);
+      vibG.gain.linearRampToValueAtTime(7, t + 0.6);
+      vib.connect(vibG);
+      vibG.connect(src.detune);
+      vibG.connect(src2.detune);
+
+      const mix = ctx.createGain();
+      mix.gain.value = 0.5;
+      src.connect(mix);
+      src2.connect(mix);
+
+      // 元音 "Ah" 的前三个共振峰
+      const formants: [number, number, number][] = [
+        [800, 1.0, 90],
+        [1150, 0.62, 110],
+        [2900, 0.3, 160],
+      ];
+      const nodes: OscillatorNode[] = [src, src2, vib];
+      formants.forEach(([f0, gainv, q]) => {
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = Math.min(5200, f0 * (0.85 + vel * 0.3));
+        bp.Q.value = Math.max(2, f0 / q);
+        const g = ctx.createGain();
+        g.gain.value = gainv;
+        mix.connect(bp);
+        bp.connect(g);
+        g.connect(env);
+      });
+
+      // 气声
+      const breath = ctx.createBufferSource();
+      breath.buffer = getNoiseBuffer(ctx);
+      const breathBp = ctx.createBiquadFilter();
+      breathBp.type = 'bandpass';
+      breathBp.frequency.value = 1800;
+      breathBp.Q.value = 0.9;
+      const breathG = ctx.createGain();
+      breathG.gain.setValueAtTime(0.0001, t);
+      breathG.gain.linearRampToValueAtTime(0.05 + vel * 0.05, t + attack);
+      breathG.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+      breath.connect(breathBp);
+      breathBp.connect(breathG);
+      breathG.connect(env);
+
+      src.start(t);
+      src2.start(t);
+      vib.start(t);
+      breath.start(t);
+      [src, src2, vib].forEach((n) => n.stop(tailEnd));
+      breath.stop(tailEnd);
+      registerStop(env.gain, [...nodes, breath], release);
+      break;
+    }
+
+    case 'vocal_oh_pad': {
+      // 人声 "Oh"：更低更暗的共振峰，鼻音感强
+      const release = 0.95;
+      const tailEnd = t + dur + release + 0.1;
+      const attack = Math.min(0.62, 0.2 + dur * 0.2);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.36, t + attack);
+      env.gain.setTargetAtTime(vel * 0.24, t + attack, 0.5);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+      env.connect(trackOut);
+
+      const src = ctx.createOscillator();
+      src.type = 'sawtooth';
+      src.frequency.setValueAtTime(freq, t);
+      const sub = ctx.createOscillator();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(freq, t);
+
+      const mix = ctx.createGain();
+      mix.gain.value = 0.42;
+      src.connect(mix);
+      sub.connect(mix);
+
+      const formants: [number, number, number][] = [
+        [450, 1.0, 70],
+        [800, 0.55, 90],
+        [2830, 0.18, 200],
+      ];
+      formants.forEach(([f0, gainv, q]) => {
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = f0;
+        bp.Q.value = Math.max(2, f0 / q);
+        const g = ctx.createGain();
+        g.gain.value = gainv;
+        mix.connect(bp);
+        bp.connect(g);
+        g.connect(env);
+      });
+
+      src.start(t);
+      sub.start(t);
+      src.stop(tailEnd);
+      sub.stop(tailEnd);
+      registerStop(env.gain, [src, sub], release);
+      break;
+    }
+
+    case 'bowed_glass': {
+      // 弓弦玻璃琴：近乎纯正弦 + 极慢起音 + 弓毛摩擦噪声
+      const release = 1.3;
+      const tailEnd = t + dur + release + 0.12;
+      const attack = Math.min(0.5, 0.14 + dur * 0.18);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.4, t + attack);
+      env.gain.setTargetAtTime(vel * 0.33, t + attack, 0.5);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+      env.connect(trackOut);
+
+      const vib = ctx.createOscillator();
+      vib.frequency.value = 4.6;
+      const vibG = ctx.createGain();
+      vibG.gain.setValueAtTime(0, t);
+      vibG.gain.linearRampToValueAtTime(6, t + 0.5);
+      vib.connect(vibG);
+
+      const nodes: OscillatorNode[] = [vib];
+      [1, 2.004, 3.011].forEach((ratio, i) => {
+        const o = ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(freq * ratio, t);
+        vibG.connect(o.detune);
+        const g = ctx.createGain();
+        g.gain.value = [1, 0.16, 0.06][i];
+        o.connect(g);
+        g.connect(env);
+        o.start(t);
+        o.stop(tailEnd);
+        nodes.push(o);
+      });
+
+      const bow = ctx.createBufferSource();
+      bow.buffer = getNoiseBuffer(ctx);
+      const bowBp = ctx.createBiquadFilter();
+      bowBp.type = 'bandpass';
+      bowBp.frequency.value = Math.min(4200, freq * 3.1);
+      bowBp.Q.value = 5;
+      const bowG = ctx.createGain();
+      bowG.gain.setValueAtTime(0.0001, t);
+      bowG.gain.linearRampToValueAtTime(0.035 + vel * 0.03, t + attack);
+      bowG.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+      bow.connect(bowBp);
+      bowBp.connect(bowG);
+      bowG.connect(env);
+
+      vib.start(t);
+      bow.start(t);
+      bow.stop(tailEnd);
+      registerStop(env.gain, [...nodes, bow], release);
+      break;
+    }
+
+    case 'tape_piano': {
+      // 磁带暖钢琴：低通 + 缓慢音高抖动（wow）+ 温和饱和
+      const release = 0.5;
+      const tailEnd = t + Math.min(3.2, dur + release);
+      const wobble = ctx.createOscillator();
+      wobble.frequency.value = 0.55 + Math.random() * 0.4;
+      const wobbleAmt = ctx.createGain();
+      wobbleAmt.gain.value = 7;
+      wobble.connect(wobbleAmt);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = 0.9;
+      lp.frequency.setValueAtTime(Math.min(4200, freq * (2.6 + vel * 3.4)), t);
+      lp.frequency.exponentialRampToValueAtTime(Math.max(320, freq * 1.5), t + Math.min(1.6, dur + 0.4));
+
+      const sat = ctx.createWaveShaper();
+      sat.curve = getSoftDriveCurve(2.6);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.46, t + 0.011);
+      env.gain.exponentialRampToValueAtTime(vel * 0.2, t + Math.min(0.55, dur * 0.7 + 0.16));
+      env.gain.setTargetAtTime(0.0001, t + dur, 0.2);
+
+      lp.connect(sat);
+      sat.connect(env);
+      env.connect(trackOut);
+
+      const o1 = ctx.createOscillator();
+      o1.type = 'triangle';
+      o1.frequency.setValueAtTime(freq, t);
+      wobbleAmt.connect(o1.detune);
+      const o2 = ctx.createOscillator();
+      o2.type = 'sine';
+      o2.frequency.setValueAtTime(freq * 2.001, t);
+      wobbleAmt.connect(o2.detune);
+      const g2 = ctx.createGain();
+      g2.gain.value = 0.22;
+      o1.connect(lp);
+      o2.connect(g2);
+      g2.connect(lp);
+
+      o1.start(t);
+      o2.start(t);
+      wobble.start(t);
+      o1.stop(tailEnd);
+      o2.stop(tailEnd);
+      wobble.stop(tailEnd);
+      registerStop(env.gain, [o1, o2, wobble], release);
+      break;
+    }
+
+    case 'rhodes_pad': {
+      // Rhodes 和声铺底：FM 音叉音 + 颤音（电钢的经典"星芒"感）
+      const release = 0.6;
+      const tailEnd = t + dur + release + 0.1;
+
+      const modEnv = ctx.createGain();
+      modEnv.gain.setValueAtTime(freq * (1.4 + vel * 2.2), t);
+      modEnv.gain.exponentialRampToValueAtTime(Math.max(2, freq * 0.08), t + 0.7);
+
+      const mod = ctx.createOscillator();
+      mod.type = 'sine';
+      mod.frequency.setValueAtTime(freq * 2, t);
+      mod.connect(modEnv);
+
+      const car = ctx.createOscillator();
+      car.type = 'sine';
+      car.frequency.setValueAtTime(freq, t);
+      modEnv.connect(car.frequency);
+
+      const trem = ctx.createOscillator();
+      trem.frequency.value = 4.8;
+      const tremG = ctx.createGain();
+      tremG.gain.value = 0.12;
+      trem.connect(tremG);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.4, t + 0.014);
+      env.gain.setTargetAtTime(vel * 0.24, t + 0.02, 0.42);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+      tremG.connect(env.gain);
+
+      car.connect(env);
+      env.connect(trackOut);
+
+      mod.start(t);
+      car.start(t);
+      trem.start(t);
+      mod.stop(tailEnd);
+      car.stop(tailEnd);
+      trem.stop(tailEnd);
+      registerStop(env.gain, [mod, car, trem], release);
+      break;
+    }
+
+    case 'bass_flute': {
+      // 低音长笛：气声丰厚、低通柔和、慢起音
+      const release = 0.34;
+      const tailEnd = t + dur + release + 0.06;
+      const attack = Math.min(0.16, 0.03 + dur * 0.1);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(Math.min(2400, freq * (2.4 + vel * 3)), t);
+      lp.frequency.setTargetAtTime(Math.min(1400, freq * 2), t + attack, 0.25);
+      lp.Q.value = 0.8;
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.42, t + attack);
+      env.gain.setTargetAtTime(vel * 0.3, t + attack, 0.18);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+      env.connect(trackOut);
+
+      const tone = ctx.createOscillator();
+      tone.type = 'sine';
+      tone.frequency.setValueAtTime(freq, t);
+      const sq = ctx.createOscillator();
+      sq.type = 'triangle';
+      sq.frequency.setValueAtTime(freq, t);
+      const sqG = ctx.createGain();
+      sqG.gain.value = 0.3;
+
+      const vib = ctx.createOscillator();
+      vib.frequency.value = 5.1;
+      const vibG = ctx.createGain();
+      vibG.gain.setValueAtTime(0, t);
+      vibG.gain.linearRampToValueAtTime(9, t + 0.35);
+      vib.connect(vibG);
+      vibG.connect(tone.detune);
+      vibG.connect(sq.detune);
+
+      tone.connect(lp);
+      sq.connect(sqG);
+      sqG.connect(lp);
+      lp.connect(env);
+
+      const breath = ctx.createBufferSource();
+      breath.buffer = getNoiseBuffer(ctx);
+      const bbp = ctx.createBiquadFilter();
+      bbp.type = 'bandpass';
+      bbp.frequency.value = Math.min(3200, freq * 4 + 600);
+      bbp.Q.value = 1.1;
+      const bg = ctx.createGain();
+      bg.gain.setValueAtTime(0.0001, t);
+      bg.gain.linearRampToValueAtTime(0.055 + vel * 0.05, t + attack);
+      bg.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+      breath.connect(bbp);
+      bbp.connect(bg);
+      bg.connect(env);
+
+      tone.start(t);
+      sq.start(t);
+      vib.start(t);
+      breath.start(t);
+      [tone, sq, vib].forEach((n) => n.stop(tailEnd));
+      breath.stop(tailEnd);
+      registerStop(env.gain, [tone, sq, vib, breath], release);
+      break;
+    }
+
+    case 'duduk': {
+      // 嘟嘟克：沙哑双簧质感 —— 锯齿 + 强共振峰 + 起音下滑
+      const release = 0.3;
+      const tailEnd = t + dur + release + 0.08;
+      const attack = Math.min(0.14, 0.035 + dur * 0.08);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq * 0.965, t);
+      osc.frequency.exponentialRampToValueAtTime(freq, t + Math.min(0.12, attack + 0.05));
+
+      const vib = ctx.createOscillator();
+      vib.frequency.value = 5.6;
+      const vibG = ctx.createGain();
+      vibG.gain.setValueAtTime(0, t);
+      vibG.gain.linearRampToValueAtTime(14, t + 0.32);
+      vib.connect(vibG);
+      vibG.connect(osc.detune);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.34, t + attack);
+      env.gain.setTargetAtTime(vel * 0.26, t + attack, 0.2);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+      env.connect(trackOut);
+
+      // 双簧管的沙哑来自 1.1 kHz 附近强共振
+      const f1 = ctx.createBiquadFilter();
+      f1.type = 'peaking';
+      f1.frequency.value = Math.min(2200, 1100 * (0.8 + vel * 0.5));
+      f1.Q.value = 2.6;
+      f1.gain.value = 9;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = Math.min(4200, freq * 6 + 900);
+
+      const rasp = ctx.createWaveShaper();
+      rasp.curve = getSoftDriveCurve(1.8);
+
+      osc.connect(f1);
+      f1.connect(lp);
+      lp.connect(rasp);
+      rasp.connect(env);
+
+      osc.start(t);
+      vib.start(t);
+      osc.stop(tailEnd);
+      vib.stop(tailEnd);
+      registerStop(env.gain, [osc, vib], release);
+      break;
+    }
+
+    case 'bansuri': {
+      // 班苏里竹笛：柔美气声 + 轻微滑入 + 温暖低通
+      const release = 0.28;
+      const tailEnd = t + dur + release + 0.06;
+      const attack = Math.min(0.13, 0.035 + dur * 0.07);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq * 0.955, t);
+      osc.frequency.exponentialRampToValueAtTime(freq, t + Math.min(0.14, attack + 0.07));
+
+      const h2 = ctx.createOscillator();
+      h2.type = 'triangle';
+      h2.frequency.setValueAtTime(freq * 2, t);
+      const h2g = ctx.createGain();
+      h2g.gain.value = 0.14;
+
+      const vib = ctx.createOscillator();
+      vib.frequency.value = 5.4;
+      const vibG = ctx.createGain();
+      vibG.gain.setValueAtTime(0, t);
+      vibG.gain.linearRampToValueAtTime(10, t + 0.4);
+      vib.connect(vibG);
+      vibG.connect(osc.detune);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.4, t + attack);
+      env.gain.setTargetAtTime(vel * 0.3, t + attack, 0.22);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+      env.connect(trackOut);
+
+      osc.connect(env);
+      h2.connect(h2g);
+      h2g.connect(env);
+
+      const breath = ctx.createBufferSource();
+      breath.buffer = getNoiseBuffer(ctx);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = Math.min(4600, freq * 3.2 + 900);
+      bp.Q.value = 0.8;
+      const bg = ctx.createGain();
+      bg.gain.setValueAtTime(0.0001, t);
+      bg.gain.linearRampToValueAtTime(0.07 + vel * 0.055, t + attack);
+      bg.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+      breath.connect(bp);
+      bp.connect(bg);
+      bg.connect(env);
+
+      osc.start(t);
+      h2.start(t);
+      vib.start(t);
+      breath.start(t);
+      [osc, h2, vib].forEach((n) => n.stop(tailEnd));
+      breath.stop(tailEnd);
+      registerStop(env.gain, [osc, h2, vib, breath], release);
+      break;
+    }
+
+    case 'hammered_dulcimer': {
+      // 击弦大扬琴：双弦微失谐 + 明亮击槌瞬态 + 中等衰减
+      const release = 0.45;
+      const tailEnd = t + Math.min(2.6, dur + release);
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(Math.min(9000, freq * (4 + vel * 6)), t);
+      lp.frequency.exponentialRampToValueAtTime(Math.max(400, freq * 1.8), t + Math.min(1.2, dur + 0.3));
+      lp.Q.value = 1.1;
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.42, t + 0.004);
+      env.gain.exponentialRampToValueAtTime(vel * 0.16, t + Math.min(0.6, dur + 0.2));
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+
+      lp.connect(env);
+      env.connect(trackOut);
+
+      const nodes: OscillatorNode[] = [];
+      [0, 7].forEach((cents) => {
+        const o = ctx.createOscillator();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(freq, t);
+        o.detune.setValueAtTime(cents, t);
+        o.connect(lp);
+        o.start(t);
+        o.stop(tailEnd);
+        nodes.push(o);
+      });
+      const hi = ctx.createOscillator();
+      hi.type = 'sine';
+      hi.frequency.setValueAtTime(freq * 3.01, t);
+      const hiG = ctx.createGain();
+      hiG.gain.setValueAtTime(0.22, t);
+      hiG.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+      hi.connect(hiG);
+      hiG.connect(env);
+      hi.start(t);
+      hi.stop(tailEnd);
+      nodes.push(hi);
+      registerStop(env.gain, nodes, release);
+      break;
+    }
+
+    case 'autoharp': {
+      // 自动竖琴：整弦扫鸣的齐特琴质感，快起音 + 宽而柔的余韵
+      const release = 0.8;
+      const tailEnd = t + Math.min(3, dur + release);
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(Math.min(5200, freq * (3 + vel * 3.6)), t);
+      lp.frequency.exponentialRampToValueAtTime(Math.max(360, freq * 1.4), t + Math.min(1.4, dur + 0.4));
+      lp.Q.value = 0.8;
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.3, t + 0.009);
+      env.gain.exponentialRampToValueAtTime(vel * 0.13, t + Math.min(0.8, dur + 0.25));
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+
+      lp.connect(env);
+      env.connect(trackOut);
+
+      const nodes: OscillatorNode[] = [];
+      [-11, -4, 3, 10].forEach((cents, i) => {
+        const o = ctx.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(freq * (i === 3 ? 2 : 1), t);
+        o.detune.setValueAtTime(cents, t);
+        const g = ctx.createGain();
+        g.gain.value = i === 3 ? 0.24 : 0.42;
+        o.connect(g);
+        g.connect(lp);
+        o.start(t);
+        o.stop(tailEnd);
+        nodes.push(o);
+      });
+      registerStop(env.gain, nodes, release);
+      break;
+    }
+
+    case 'harp_harmonics': {
+      // 竖琴泛音：高八度 + 纯正弦的玻璃光泽，短瞬态长余韵
+      const release = 0.9;
+      const tailEnd = t + Math.min(3.4, dur + release);
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.26, t + 0.006);
+      env.gain.exponentialRampToValueAtTime(vel * 0.1, t + Math.min(0.9, dur + 0.3));
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+      env.connect(trackOut);
+
+      const nodes: OscillatorNode[] = [];
+      [2, 3, 4].forEach((ratio, i) => {
+        const o = ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(freq * ratio * (1 + (i - 1) * 0.0008), t);
+        const g = ctx.createGain();
+        g.gain.value = [1, 0.3, 0.12][i];
+        o.connect(g);
+        g.connect(env);
+        o.start(t);
+        o.stop(tailEnd);
+        nodes.push(o);
+      });
+      registerStop(env.gain, nodes, release);
+      break;
+    }
+
+    case 'singing_bowl': {
+      // 颂钵：非谐模态 + 缓慢拍频 + 极长尾音
+      const release = 2.6;
+      const tailEnd = t + Math.max(dur, 1.6) + release;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.34, t + 0.02);
+      env.gain.setTargetAtTime(vel * 0.2, t + 0.05, 1.1);
+      env.gain.setTargetAtTime(0.0001, t + Math.max(dur, 1.2), release / 3);
+      env.connect(trackOut);
+
+      const nodes: OscillatorNode[] = [];
+      // 真实颂钵的模态比：1 / 2.72 / 5.15 / 8.36
+      const modes: [number, number][] = [
+        [1, 1],
+        [2.72, 0.4],
+        [5.15, 0.18],
+        [8.36, 0.08],
+      ];
+      modes.forEach(([ratio, g], i) => {
+        const o = ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(freq * ratio, t);
+        // 每个模态轻微失谐形成缓慢拍频（颂钵的"嗡"呼吸）
+        o.detune.setValueAtTime((i % 2 === 0 ? 1 : -1) * (3 + i * 2), t);
+        const gain = ctx.createGain();
+        gain.gain.value = g * 0.5;
+        o.connect(gain);
+        gain.connect(env);
+        o.start(t);
+        o.stop(tailEnd);
+        nodes.push(o);
+      });
+      registerStop(env.gain, nodes, release);
+      break;
+    }
+
+    case 'waterphone': {
+      // 水琴：非谐金属齿 + 水位弯曲 + 摩擦噪声扫频
+      const release = 2.2;
+      const tailEnd = t + Math.max(dur, 1.2) + release;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.3, t + 0.012);
+      env.gain.setTargetAtTime(vel * 0.14, t + 0.03, 0.8);
+      env.gain.setTargetAtTime(0.0001, t + Math.max(dur, 1), release / 3);
+      env.connect(trackOut);
+
+      const nodes: OscillatorNode[] = [];
+      // 非整数比的金属齿列，带缓慢下弯（水声）
+      const ratios = [1, 1.47, 2.09, 2.83, 3.91];
+      ratios.forEach((ratio, i) => {
+        const o = ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(freq * ratio * 1.03, t);
+        o.frequency.exponentialRampToValueAtTime(freq * ratio * 0.94, t + 1.1 + i * 0.15);
+        const g = ctx.createGain();
+        g.gain.value = 0.5 / (i + 1);
+        o.connect(g);
+        g.connect(env);
+        o.start(t);
+        o.stop(tailEnd);
+        nodes.push(o);
+      });
+
+      const friction = ctx.createBufferSource();
+      friction.buffer = getNoiseBuffer(ctx);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(Math.min(6800, freq * 6 + 900), t);
+      bp.frequency.exponentialRampToValueAtTime(Math.max(260, freq * 1.2), t + 1.4);
+      bp.Q.value = 7;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.0001, t);
+      ng.gain.linearRampToValueAtTime(0.09 + vel * 0.05, t + 0.02);
+      ng.gain.setTargetAtTime(0.0001, t + 0.5, 0.6);
+      friction.connect(bp);
+      bp.connect(ng);
+      ng.connect(env);
+
+      friction.start(t);
+      friction.stop(tailEnd);
+      registerStop(env.gain, [...nodes, friction], release);
+      break;
+    }
+
+    case 'wind_chimes': {
+      // 风铃：3 根错拍金属管，短促高频闪烁
+      const release = 1.1;
+      const tailEnd = t + Math.max(dur, 0.4) + release;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.22, t + 0.003);
+      env.gain.setTargetAtTime(vel * 0.06, t + 0.02, 0.28);
+      env.gain.setTargetAtTime(0.0001, t + Math.max(dur, 0.25), release / 3);
+      env.connect(trackOut);
+
+      const nodes: OscillatorNode[] = [];
+      [1, 2.76, 5.4].forEach((ratio, i) => {
+        const o = ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(freq * ratio, t + i * 0.012);
+        o.detune.setValueAtTime((Math.random() - 0.5) * 14, t);
+        const g = ctx.createGain();
+        g.gain.value = [1, 0.42, 0.2][i];
+        o.connect(g);
+        g.connect(env);
+        o.start(t + i * 0.012);
+        o.stop(tailEnd);
+        nodes.push(o);
+      });
+      registerStop(env.gain, nodes, release);
+      break;
+    }
+
+    case 'kalimba_soft': {
+      // 拇指琴：簧片基频 + 微三倍泛音 + 快速轻微音高下坠
+      const release = 0.4;
+      const tailEnd = t + Math.min(2.2, dur + release);
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.4, t + 0.005);
+      env.gain.exponentialRampToValueAtTime(vel * 0.14, t + Math.min(0.55, dur + 0.2));
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+      env.connect(trackOut);
+
+      const o1 = ctx.createOscillator();
+      o1.type = 'sine';
+      o1.frequency.setValueAtTime(freq * 1.012, t);
+      o1.frequency.exponentialRampToValueAtTime(freq, t + 0.045);
+      const o2 = ctx.createOscillator();
+      o2.type = 'sine';
+      o2.frequency.setValueAtTime(freq * 3.002, t);
+      const g2 = ctx.createGain();
+      g2.gain.setValueAtTime(0.2, t);
+      g2.gain.exponentialRampToValueAtTime(0.002, t + 0.3);
+
+      const wood = ctx.createBufferSource();
+      wood.buffer = getNoiseBuffer(ctx);
+      const wbp = ctx.createBiquadFilter();
+      wbp.type = 'bandpass';
+      wbp.frequency.value = 2200;
+      wbp.Q.value = 2.5;
+      const wg = ctx.createGain();
+      wg.gain.setValueAtTime(0.15, t);
+      wg.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+
+      o1.connect(env);
+      o2.connect(g2);
+      g2.connect(env);
+      wood.connect(wbp);
+      wbp.connect(wg);
+      wg.connect(env);
+
+      o1.start(t);
+      o2.start(t);
+      wood.start(t);
+      o1.stop(tailEnd);
+      o2.stop(tailEnd);
+      wood.stop(tailEnd);
+      registerStop(env.gain, [o1, o2, wood], release);
+      break;
+    }
+
+    case 'ambient_drone': {
+      // 氛围长音：1.2 s 极缓起音、几乎不变的音墙
+      const release = 2.4;
+      const tailEnd = t + dur + release + 0.2;
+      const attack = Math.min(1.2, 0.5 + dur * 0.12);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = 0.5;
+      lp.frequency.value = Math.min(1800, freq * (2.2 + vel));
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.2, t + attack);
+      env.gain.setTargetAtTime(vel * 0.16, t + attack, 1.2);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+      env.connect(trackOut);
+      lp.connect(env);
+
+      const nodes: OscillatorNode[] = [];
+      [-14, -5, 4, 13].forEach((cents, i) => {
+        const o = ctx.createOscillator();
+        o.type = i % 2 === 0 ? 'sawtooth' : 'triangle';
+        o.frequency.setValueAtTime(freq, t);
+        o.detune.setValueAtTime(cents, t);
+        const g = ctx.createGain();
+        g.gain.value = 0.3;
+        o.connect(g);
+        g.connect(lp);
+        o.start(t);
+        o.stop(tailEnd);
+        nodes.push(o);
+      });
+
+      const air = ctx.createBufferSource();
+      air.buffer = getNoiseBuffer(ctx);
+      air.loop = true;
+      const abp = ctx.createBiquadFilter();
+      abp.type = 'bandpass';
+      abp.frequency.value = Math.min(3000, freq * 4);
+      abp.Q.value = 0.6;
+      const ag = ctx.createGain();
+      ag.gain.value = 0.025;
+      air.connect(abp);
+      abp.connect(ag);
+      ag.connect(env);
+      air.start(t);
+      air.stop(tailEnd);
+
+      registerStop(env.gain, [...nodes, air], release);
+      break;
+    }
+
+    case 'dark_pad': {
+      // 暗色铺底：极低低通 + 噪音层，低频厚、高频空
+      const release = 1.6;
+      const tailEnd = t + dur + release + 0.15;
+      const attack = Math.min(0.85, 0.28 + dur * 0.16);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = 1.6;
+      lp.frequency.setValueAtTime(Math.min(420, freq * 1.4), t);
+      lp.frequency.linearRampToValueAtTime(Math.min(1500, freq * (2.4 + vel * 1.6)), t + attack + 0.3);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.26, t + attack);
+      env.gain.setTargetAtTime(vel * 0.19, t + attack, 0.7);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+      env.connect(trackOut);
+      lp.connect(env);
+
+      const nodes: OscillatorNode[] = [];
+      [-16, -8, 0, 9].forEach((cents) => {
+        const o = ctx.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(freq, t);
+        o.detune.setValueAtTime(cents, t);
+        o.connect(lp);
+        o.start(t);
+        o.stop(tailEnd);
+        nodes.push(o);
+      });
+
+      const rumble = ctx.createBufferSource();
+      rumble.buffer = getNoiseBuffer(ctx);
+      rumble.loop = true;
+      const rlp = ctx.createBiquadFilter();
+      rlp.type = 'lowpass';
+      rlp.frequency.value = 600;
+      const rg = ctx.createGain();
+      rg.gain.value = 0.08;
+      rumble.connect(rlp);
+      rlp.connect(rg);
+      rg.connect(env);
+      rumble.start(t);
+      rumble.stop(tailEnd);
+
+      registerStop(env.gain, [...nodes, rumble], release);
+      break;
+    }
+
+    case 'sub_drone': {
+      // 次低频：纯正弦 + 30% 二次谐波，让低频在小音箱上也听得见
+      const release = 1.1;
+      const tailEnd = t + dur + release + 0.1;
+      const attack = Math.min(0.4, 0.06 + dur * 0.1);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.5, t + attack);
+      env.gain.setTargetAtTime(vel * 0.42, t + attack, 0.6);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+      env.connect(trackOut);
+
+      const o1 = ctx.createOscillator();
+      o1.type = 'sine';
+      o1.frequency.setValueAtTime(freq, t);
+      const o2 = ctx.createOscillator();
+      o2.type = 'sine';
+      o2.frequency.setValueAtTime(freq * 2, t);
+      const g2 = ctx.createGain();
+      g2.gain.value = 0.3;
+
+      o1.connect(env);
+      o2.connect(g2);
+      g2.connect(env);
+      o1.start(t);
+      o2.start(t);
+      o1.stop(tailEnd);
+      o2.stop(tailEnd);
+      registerStop(env.gain, [o1, o2], release);
       break;
     }
   }

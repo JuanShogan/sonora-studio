@@ -765,6 +765,14 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                       </strong>{' '}
                       · <strong className="text-[#16a34a]">{result.meta.totalNotes}</strong> 音符
                     </div>
+                    {result.meta.masteringSummary && (
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-[#4b4d52]">
+                        <span className="rounded-full bg-[#e8ffed] px-2 py-0.5 font-medium text-[#166534]">
+                          音色匹配母带已生成
+                        </span>
+                        <span className="truncate">{result.meta.masteringSummary}</span>
+                      </div>
+                    )}
                     {result.meta.fallbackReason && (
                       <div className="mt-0.5 text-[10px] text-[#b45309]">
                         注：AI 模型回退至增强 DSP（{result.meta.fallbackReason}）

@@ -9,11 +9,63 @@ import {
   NeuralInferenceCache,
   transcribeWithNeuralModel,
 } from './neuralTranscriber';
+import { analyzeSourceTone, attachToneProfile, calibrateMastering, describeMastering } from '../audio/toneMatch';
 import type { WorkerMessage, WorkerRequest } from './transcribeWorker';
 
 export interface RunTranscriptionOutput {
   result: TranscriptionResult;
   neuralCache?: NeuralInferenceCache;
+}
+
+function channelsOf(audioBuffer: AudioBuffer): Float32Array[] {
+  const channels: Float32Array[] = [];
+  for (let ch = 0; ch < audioBuffer.numberOfChannels; ch++) {
+    channels.push(new Float32Array(audioBuffer.getChannelData(ch)));
+  }
+  return channels;
+}
+
+/**
+ * Final assembly step shared by both engines:
+ * 1. make sure the source tone profile is attached
+ * 2. run a short offline montage render to measure the real synth spectrum
+ * 3. derive the corrective mastering EQ so the playback tonally matches the source
+ */
+async function finalizeMastering(
+  result: TranscriptionResult,
+  audioBuffer: AudioBuffer,
+  onProgress?: (p: TranscriptionProgress) => void
+): Promise<TranscriptionResult> {
+  let profile = result.meta.toneProfile;
+  if (!profile) {
+    try {
+      profile = analyzeSourceTone(channelsOf(audioBuffer), audioBuffer.sampleRate);
+      result = attachToneProfile(result, profile);
+    } catch {
+      return result;
+    }
+  }
+  if (!profile) return result;
+
+  onProgress?.({
+    stage: 'mastering',
+    progress: 96,
+    detail: '正在离线渲染校准音色匹配母带（频谱 / 响度 / 立体声）...',
+  });
+
+  try {
+    const mastering = await calibrateMastering(result.project, profile);
+    return {
+      ...result,
+      project: { ...result.project, mastering },
+      meta: {
+        ...result.meta,
+        masteringSummary: describeMastering(mastering),
+      },
+    };
+  } catch {
+    return result;
+  }
 }
 
 /**
@@ -110,7 +162,7 @@ export async function runAudioTranscriptionWithCache(
         progress: 100,
         detail: `AI 神经重解码完成：识别 ${result.meta.totalNotes} 音符 · ${result.meta.detectedBpm} BPM`,
       });
-      return { result, neuralCache: existingNeuralCache };
+      return { result: await finalizeMastering(result, audioBuffer, onProgress), neuralCache: existingNeuralCache };
     }
 
     try {
@@ -120,7 +172,7 @@ export async function runAudioTranscriptionWithCache(
         options,
         onProgress
       );
-      return { result, neuralCache: cache };
+      return { result: await finalizeMastering(result, audioBuffer, onProgress), neuralCache: cache };
     } catch (err) {
       const reason = err instanceof Error ? err.message : '神经模型初始化受限';
       onProgress?.({
@@ -134,20 +186,19 @@ export async function runAudioTranscriptionWithCache(
         { ...options, engine: 'dsp' },
         onProgress
       );
-      return {
-        result: {
-          ...dspResult,
-          meta: {
-            ...dspResult.meta,
-            fallbackReason: reason,
-          },
+      const withMeta = {
+        ...dspResult,
+        meta: {
+          ...dspResult.meta,
+          fallbackReason: reason,
         },
       };
+      return { result: await finalizeMastering(withMeta, audioBuffer, onProgress) };
     }
   }
 
   const result = await runDspTranscription(audioBuffer, fileName, options, onProgress);
-  return { result };
+  return { result: await finalizeMastering(result, audioBuffer, onProgress) };
 }
 
 /** Backwards-compatible wrapper returning TranscriptionResult directly */

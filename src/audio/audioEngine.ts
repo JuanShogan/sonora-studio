@@ -1,27 +1,16 @@
 import { INSTRUMENT_MAP } from '../data/instruments';
-import { InstrumentId, ScoreProject } from '../types/music';
+import { InstrumentId, ScoreProject, Track } from '../types/music';
 import { getScoreTotalBeats } from '../utils/musicTheory';
 import { encodeAudioBufferToWav } from '../utils/wavEncoder';
 import { clipPlaybackWindow, getAudioClipBuffer, projectEndBeat } from './audioClip';
 import { LiveNoteHandle, scheduleInstrumentNote } from './instrumentSynth';
-
-function createConcertHallImpulse(ctx: BaseAudioContext, durationSec = 2.0, decay = 2.6): AudioBuffer {
-  const rate = ctx.sampleRate;
-  const length = Math.floor(rate * durationSec);
-  const impulse = ctx.createBuffer(2, length, rate);
-  for (let ch = 0; ch < 2; ch++) {
-    const data = impulse.getChannelData(ch);
-    let lp = 0;
-    for (let i = 0; i < length; i++) {
-      const env = Math.pow(1 - i / length, decay);
-      const white = Math.random() * 2 - 1;
-      // Warm concert hall high-frequency damping
-      lp = lp * 0.55 + white * 0.45;
-      data[i] = lp * env * 0.55;
-    }
-  }
-  return impulse;
-}
+import {
+  createConcertHallImpulse,
+  createMasteringChain,
+  MasteringChain,
+  scheduleLoudnessAutomation,
+  spreadPan,
+} from './toneMatch';
 
 export interface PlaybackStateSnapshot {
   isPlaying: boolean;
@@ -59,6 +48,13 @@ class SonoraAudioEngine {
   private previewHandles: LiveNoteHandle[] = [];
   private previewAudioNode: AudioBufferSourceNode | null = null;
   private previewStopTimer: number | null = null;
+  private mastering: MasteringChain | null = null;
+  private masteringKey = '';
+  private previewMasteringOverride: ScoreProject | null = null;
+  private agcGain: GainNode | null = null;
+  private agcCurrent = 1;
+  private agcLastMs = 0;
+  private agcBuf: Float32Array | null = null;
 
   public ensureContext(): AudioContext {
     if (!this.ctx) {
@@ -69,11 +65,11 @@ class SonoraAudioEngine {
       this.masterGain.gain.value = this.masterVolume;
 
       this.compressor = this.ctx.createDynamicsCompressor();
-      this.compressor.threshold.value = -14;
-      this.compressor.knee.value = 18;
-      this.compressor.ratio.value = 4;
-      this.compressor.attack.value = 0.005;
-      this.compressor.release.value = 0.16;
+      this.compressor.threshold.value = -6;
+      this.compressor.knee.value = 14;
+      this.compressor.ratio.value = 2;
+      this.compressor.attack.value = 0.008;
+      this.compressor.release.value = 0.24;
 
       this.reverbNode = this.ctx.createConvolver();
       this.reverbNode.buffer = createConcertHallImpulse(this.ctx, 1.9, 2.8);
@@ -86,16 +82,132 @@ class SonoraAudioEngine {
       this.analyser.smoothingTimeConstant = 0.78;
 
       this.reverbNode.connect(this.reverbReturn);
-      this.reverbReturn.connect(this.compressor);
-      this.masterGain.connect(this.compressor);
       this.compressor.connect(this.analyser);
       this.analyser.connect(this.ctx.destination);
+      this.rebuildMixGraph();
     }
 
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
     }
     return this.ctx;
+  }
+
+  /**
+   * 重建主总线：干声 + 混响返回 → （音色匹配母带链）→ 压缩 → 分析器 → 输出。
+   * 有母带参数时插入音色匹配链（多段 EQ / 限幅 / M-S 展宽），否则直连。
+   */
+  private rebuildMixGraph() {
+    if (!this.ctx || !this.masterGain || !this.compressor) return;
+    const settings = this.previewMasteringOverride?.mastering ?? this.project?.mastering;
+    const key = settings
+      ? `${settings.eqBands.map((b) => `${b.hz}:${b.gainDb}`).join(',')}|${settings.width}|${settings.lowCutHz}|${settings.outputGainDb}|${settings.limiterCeilingDb}`
+      : 'bypass';
+    if (key === this.masteringKey) return;
+    this.masteringKey = key;
+
+    if (this.mastering) {
+      this.mastering.disconnect();
+      this.mastering = null;
+    }
+    try {
+      this.masterGain.disconnect();
+    } catch {
+      // ignore
+    }
+    try {
+      this.reverbReturn?.disconnect();
+    } catch {
+      // ignore
+    }
+
+    if (settings) {
+      const chain = createMasteringChain(this.ctx, settings);
+      this.mastering = chain;
+      const agc = this.ctx.createGain();
+      agc.gain.value = this.agcCurrent;
+      this.agcGain = agc;
+      this.masterGain.connect(agc);
+      agc.connect(chain.input);
+      this.reverbReturn?.connect(chain.input);
+      chain.output.connect(this.compressor);
+    } else {
+      this.agcGain = null;
+      this.masterGain.connect(this.compressor);
+      this.reverbReturn?.connect(this.compressor);
+    }
+  }
+
+  /**
+   * 实时自适应电平：把合成输出的响度慢慢拉齐到原曲的响度。
+   *
+   * 目标值是「原曲平均响度 + 当前段落的响度起伏」，所以它只修正整体电平偏差，
+   * 不会把刚做出来的强弱对比抹平。
+   */
+  private runAgc(nowMs: number) {
+    if (!this.ctx || !this.analyser || !this.agcGain || !this.mastering) return;
+    const profile = (this.previewMasteringOverride ?? this.project)?.toneProfile;
+    const settings = (this.previewMasteringOverride ?? this.project)?.mastering;
+    if (!profile || !settings) return;
+    if (nowMs - this.agcLastMs < 320) return;
+    this.agcLastMs = nowMs;
+
+    const analyser = this.analyser;
+    if (!this.agcBuf || this.agcBuf.length !== analyser.fftSize) {
+      this.agcBuf = new Float32Array(analyser.fftSize);
+    }
+    analyser.getFloatTimeDomainData(this.agcBuf as Float32Array<ArrayBuffer>);
+    let sum = 0;
+    for (let i = 0; i < this.agcBuf.length; i++) sum += this.agcBuf[i] * this.agcBuf[i];
+    const rms = Math.sqrt(sum / this.agcBuf.length);
+    if (rms < 1e-4) return;
+
+    // 目标 = 原曲平均 RMS + 当前进度的响度起伏
+    const curve = settings.loudnessCurveDb;
+    let envelopeDb = 0;
+    if (curve.length > 1) {
+      const totalBeats = Math.max(1, getScoreTotalBeats(this.project?.tracks ?? [], this.project?.timeSignature.numerator ?? 4));
+      const progress = Math.max(0, Math.min(1, this.currentBeat / totalBeats));
+      const idx = Math.min(curve.length - 1, Math.floor(progress * (curve.length - 1)));
+      envelopeDb = curve[idx] * (settings.loudnessDepth ?? 0);
+    }
+    const targetRms = Math.pow(10, (profile.rmsDb + envelopeDb) / 20);
+    const desired = Math.max(0.3, Math.min(2.5, targetRms / rms));
+    // 慢速平滑，避免任何可闻的"抽吸"
+    this.agcCurrent = this.agcCurrent * 0.85 + desired * 0.15;
+    try {
+      this.agcGain.gain.setTargetAtTime(this.agcCurrent, this.ctx.currentTime, 0.3);
+    } catch {
+      // ignore
+    }
+  }
+
+  /** 按拍位排布母带响度跟随曲线（原曲的强弱起伏） */
+  private scheduleMasteringAutomation(fromBeat: number) {
+    if (!this.ctx || !this.mastering || !this.project?.mastering) return;
+    const param = this.mastering.dynamicsGain.gain;
+    const now = this.ctx.currentTime;
+    const startTime = Math.max(now, this.anchorCtxTime);
+    try {
+      scheduleLoudnessAutomation(param, this.project.mastering, {
+        startTime,
+        startBeat: fromBeat,
+        secPerBeat: 60 / this.project.bpm,
+        totalBeats: getScoreTotalBeats(this.project.tracks, this.project.timeSignature.numerator),
+      });
+    } catch {
+      // 自动化失败不影响播放
+    }
+  }
+
+  private clearMasteringAutomation() {
+    if (!this.ctx || !this.mastering) return;
+    try {
+      this.mastering.dynamicsGain.gain.cancelScheduledValues(this.ctx.currentTime);
+      this.mastering.dynamicsGain.gain.setValueAtTime(1, this.ctx.currentTime);
+    } catch {
+      // ignore
+    }
   }
 
   public getAnalyser(): AnalyserNode | null {
@@ -105,6 +217,7 @@ class SonoraAudioEngine {
   public setProject(project: ScoreProject) {
     const oldBpm = this.project?.bpm;
     this.project = project;
+    this.rebuildMixGraph();
     if (this.isPlaying && this.ctx && oldBpm && oldBpm !== project.bpm) {
       // Smoothly re-anchor playback clock when BPM changes mid-song
       const elapsedSec = this.ctx.currentTime - this.anchorCtxTime;
@@ -187,6 +300,7 @@ class SonoraAudioEngine {
 
     this.startLoops();
     this.scheduleAudioClips(this.currentBeat);
+    this.scheduleMasteringAutomation(this.currentBeat);
     this.emit();
   }
 
@@ -195,6 +309,7 @@ class SonoraAudioEngine {
     this.updateClock();
     this.isPlaying = false;
     this.stopLoops();
+    this.clearMasteringAutomation();
     this.emit();
   }
 
@@ -203,6 +318,7 @@ class SonoraAudioEngine {
     this.currentBeat = 0;
     this.anchorBeat = 0;
     this.stopLoops();
+    this.clearMasteringAutomation();
     this.emit();
   }
 
@@ -214,6 +330,7 @@ class SonoraAudioEngine {
       this.scheduledUntilBeat = this.currentBeat - 0.001;
       this.lastMetronomeBeat = Math.floor(this.currentBeat) - 1;
       this.scheduleAudioClips(this.currentBeat);
+      this.scheduleMasteringAutomation(this.currentBeat);
     }
     this.emit();
   }
@@ -230,6 +347,7 @@ class SonoraAudioEngine {
     const tick = () => {
       if (!this.isPlaying) return;
       this.updateClock();
+      this.runAgc(performance.now());
       this.emit();
       this.rafId = requestAnimationFrame(tick);
     };
@@ -264,6 +382,7 @@ class SonoraAudioEngine {
         this.scheduledUntilBeat = wrapped - 0.001;
         this.lastMetronomeBeat = Math.floor(wrapped) - 1;
         this.scheduleAudioClips(wrapped);
+        this.scheduleMasteringAutomation(wrapped);
       } else {
         this.currentBeat = 0;
         this.isPlaying = false;
@@ -272,6 +391,11 @@ class SonoraAudioEngine {
     } else {
       this.currentBeat = nextBeat;
     }
+  }
+
+  /** 结合母带宽度参数给出这条音符最终声像（原曲是宽立体声时把音高铺开到两侧） */
+  private notePanFor(project: ScoreProject, track: Track, midi: number): number {
+    return spreadPan(track.pan, midi, project.mastering?.width ?? 1);
   }
 
   private scheduleAhead() {
@@ -295,14 +419,15 @@ class SonoraAudioEngine {
         if (note.startBeat > fromBeat && note.startBeat <= toBeat) {
           const when = this.anchorCtxTime + (note.startBeat - this.anchorBeat) * secPerBeat;
           const durSec = Math.max(0.08, note.durationBeats * secPerBeat);
+          const midi = Math.max(12, Math.min(108, note.midi + (isDrum ? 0 : track.transpose)));
           scheduleInstrumentNote(this.ctx, this.masterGain, this.reverbNode, {
             instrument: track.instrument,
-            midi: Math.max(12, Math.min(108, note.midi + (isDrum ? 0 : track.transpose))),
+            midi,
             startTime: Math.max(now, when),
             durationSec: durSec,
             velocity: note.velocity,
             volume: track.volume,
-            pan: track.pan,
+            pan: this.notePanFor(this.project!, track, midi),
           });
         }
       }
@@ -599,6 +724,20 @@ class SonoraAudioEngine {
     const secPerBeat = 60 / Math.max(40, project.bpm || 110);
     let maxEndSec = 0;
 
+    // 试听时临时挂上该工程的音色匹配母带链，让 A/B 听感一致
+    if (project.mastering) {
+      this.previewMasteringOverride = project;
+      this.rebuildMixGraph();
+      if (this.mastering) {
+        scheduleLoudnessAutomation(this.mastering.dynamicsGain.gain, project.mastering, {
+          startTime: now,
+          startBeat: 0,
+          secPerBeat,
+          totalBeats: getScoreTotalBeats(project.tracks, project.timeSignature.numerator),
+        });
+      }
+    }
+
     if (playOriginal && originalBuffer) {
       const src = ctx.createBufferSource();
       src.buffer = originalBuffer;
@@ -621,14 +760,15 @@ class SonoraAudioEngine {
           const offsetSec = note.startBeat * secPerBeat;
           if (offsetSec >= maxSeconds) continue;
           const durSec = Math.min(maxSeconds - offsetSec, Math.max(0.08, note.durationBeats * secPerBeat));
+          const midi = Math.max(12, Math.min(108, note.midi + (isDrum ? 0 : track.transpose)));
           const handle = scheduleInstrumentNote(ctx, this.masterGain, this.reverbNode, {
             instrument: track.instrument,
-            midi: Math.max(12, Math.min(108, note.midi + (isDrum ? 0 : track.transpose))),
+            midi,
             startTime: now + offsetSec,
             durationSec: durSec,
             velocity: note.velocity,
             volume: track.volume * (playOriginal ? 0.85 : 0.95),
-            pan: track.pan,
+            pan: this.notePanFor(project, track, midi),
           });
           this.previewHandles.push(handle);
           maxEndSec = Math.max(maxEndSec, offsetSec + durSec);
@@ -658,6 +798,10 @@ class SonoraAudioEngine {
     }
     this.previewHandles.forEach((h) => h.stop());
     this.previewHandles = [];
+    if (this.previewMasteringOverride) {
+      this.previewMasteringOverride = null;
+      this.rebuildMixGraph();
+    }
   }
 
   /**
@@ -713,17 +857,36 @@ class SonoraAudioEngine {
     const master = offline.createGain();
     master.gain.value = 0.85;
     const comp = offline.createDynamicsCompressor();
-    comp.threshold.value = -14;
-    comp.ratio.value = 4;
+    comp.threshold.value = -6;
+    comp.knee.value = 14;
+    comp.ratio.value = 2;
+    comp.attack.value = 0.008;
+    comp.release.value = 0.24;
 
     const reverb = offline.createConvolver();
     reverb.buffer = createConcertHallImpulse(offline, 1.8, 2.8);
     const reverbRet = offline.createGain();
     reverbRet.gain.value = 0.4;
-
-    master.connect(comp);
     reverb.connect(reverbRet);
-    reverbRet.connect(comp);
+
+    // 有母带参数时串入音色匹配链（多段 EQ + 软限幅 + M/S 展宽）
+    let chain: MasteringChain | null = null;
+    if (project.mastering) {
+      chain = createMasteringChain(offline, project.mastering);
+      master.connect(chain.input);
+      reverbRet.connect(chain.input);
+      chain.output.connect(comp);
+      scheduleLoudnessAutomation(chain.dynamicsGain.gain, project.mastering, {
+        startTime: 0.08,
+        startBeat: 0,
+        secPerBeat,
+        totalBeats,
+        stepSec: 0.1,
+      });
+    } else {
+      master.connect(comp);
+      reverbRet.connect(comp);
+    }
     comp.connect(offline.destination);
 
     const hasSolo = project.tracks.some((t) => t.solo);
@@ -731,14 +894,15 @@ class SonoraAudioEngine {
       if (track.muted || (hasSolo && !track.solo)) continue;
       const isDrum = INSTRUMENT_MAP[track.instrument]?.isPercussion;
       for (const note of track.notes) {
+        const midi = Math.max(12, Math.min(108, note.midi + (isDrum ? 0 : track.transpose)));
         scheduleInstrumentNote(offline, master, reverb, {
           instrument: track.instrument,
-          midi: Math.max(12, Math.min(108, note.midi + (isDrum ? 0 : track.transpose))),
+          midi,
           startTime: 0.08 + note.startBeat * secPerBeat,
           durationSec: Math.max(0.08, note.durationBeats * secPerBeat),
           velocity: note.velocity,
           volume: track.volume,
-          pan: track.pan,
+          pan: this.notePanFor(project, track, midi),
         });
       }
     }
@@ -759,6 +923,38 @@ class SonoraAudioEngine {
     }
 
     const rendered = await offline.startRendering();
+    // 导出时按原曲响度做一次精确归一化（实时播放走 AGC，这里走离线归一化）
+    const target = project.toneProfile;
+    if (target) {
+      const chans: Float32Array[] = [];
+      for (let ch = 0; ch < rendered.numberOfChannels; ch++) {
+        chans.push(rendered.getChannelData(ch));
+      }
+      let sumSq = 0;
+      let peak = 0;
+      let n = 0;
+      for (const data of chans) {
+        for (let i = 0; i < data.length; i++) {
+          sumSq += data[i] * data[i];
+          const a = Math.abs(data[i]);
+          if (a > peak) peak = a;
+        }
+        n += data.length;
+      }
+      const rms = Math.sqrt(sumSq / Math.max(1, n));
+      if (rms > 1e-5 && peak > 1e-5) {
+        const targetRms = Math.pow(10, target.rmsDb / 20);
+        const ceiling = Math.pow(10, -1 / 20);
+        const loudnessGain = targetRms / rms;
+        const peakGain = ceiling / peak;
+        const gain = Math.min(loudnessGain, peakGain);
+        if (Math.abs(gain - 1) > 0.01) {
+          for (const data of chans) {
+            for (let i = 0; i < data.length; i++) data[i] *= gain;
+          }
+        }
+      }
+    }
     return encodeAudioBufferToWav(rendered);
   }
 }

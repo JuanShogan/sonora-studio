@@ -92,7 +92,28 @@ export type InstrumentId =
   | 'synth_reese_bass'
   | 'synth_acid_bass'
   | 'chiptune_lead'
-  | 'drum_808';
+  | 'drum_808'
+  // ===== Extended Timbres (20) =====
+  | 'soft_string_pad'
+  | 'analog_string_machine'
+  | 'choir_aah'
+  | 'vocal_oh_pad'
+  | 'bowed_glass'
+  | 'tape_piano'
+  | 'rhodes_pad'
+  | 'bass_flute'
+  | 'duduk'
+  | 'bansuri'
+  | 'hammered_dulcimer'
+  | 'autoharp'
+  | 'harp_harmonics'
+  | 'singing_bowl'
+  | 'waterphone'
+  | 'wind_chimes'
+  | 'kalimba_soft'
+  | 'ambient_drone'
+  | 'dark_pad'
+  | 'sub_drone';
 
 export interface InstrumentDefinition {
   id: InstrumentId;
@@ -153,6 +174,50 @@ export interface TimeSignature {
   denominator: number;
 }
 
+/** 1/3 倍频程频段电平 */
+export interface ToneBandLevel {
+  hz: number;
+  db: number;
+}
+
+/** 从原始音频提取出的音色画像（母带匹配的目标） */
+export interface SourceToneProfile {
+  bands: ToneBandLevel[];
+  loudnessCurveDb: number[];
+  loudnessHopSec: number;
+  loudnessRangeDb: number;
+  crestDb: number;
+  peakDb: number;
+  rmsDb: number;
+  stereoCorrelation: number;
+  sideMidRatio: number;
+  centroidHz: number;
+  highBandRatio: number;
+  effectiveBandLimitHz: number;
+}
+
+export interface MasteringBand {
+  hz: number;
+  gainDb: number;
+  q: number;
+}
+
+/** 可随工程保存/读取的母带参数 */
+export interface MasteringSettings {
+  eqBands: MasteringBand[];
+  lowCutHz: number;
+  width: number;
+  loudnessCurveDb: number[];
+  loudnessHopSec: number;
+  loudnessDepth: number;
+  outputGainDb: number;
+  limiterCeilingDb: number;
+  source: 'measured' | 'reference';
+  spectralErrorDb?: number;
+  /** 响度曲线对应原曲时间轴；beat 0 对应的原曲秒数 */
+  sourceOffsetSec?: number;
+}
+
 export interface KeySignature {
   tonic: number; // 0=C .. 11=B
   mode: 'major' | 'minor';
@@ -167,6 +232,10 @@ export interface ScoreProject {
   keySignature: KeySignature;
   tracks: Track[];
   sourceAudioName?: string;
+  /** 音色匹配母带参数（导入音频扒谱后自动生成） */
+  mastering?: MasteringSettings;
+  /** 母带是用原曲音色画像匹配出来的，这个画像也存下来方便复现与 A/B */
+  toneProfile?: SourceToneProfile;
 }
 
 export type ScoreViewTab = 'pianoroll' | 'jianpu' | 'staff' | 'tab';
@@ -206,6 +275,10 @@ export interface TranscriptionAnalysisMeta {
   audioTrimStartSec?: number;
   tuningOffsetCents?: number;
   fallbackReason?: string;
+  /** 原曲音色画像（母带匹配依据） */
+  toneProfile?: SourceToneProfile;
+  /** 母带匹配效果描述，直接展示在 UI 上 */
+  masteringSummary?: string;
 }
 
 export interface TranscriptionResult {
