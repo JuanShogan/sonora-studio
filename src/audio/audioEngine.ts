@@ -2,6 +2,7 @@ import { INSTRUMENT_MAP } from '../data/instruments';
 import { InstrumentId, ScoreProject } from '../types/music';
 import { getScoreTotalBeats } from '../utils/musicTheory';
 import { encodeAudioBufferToWav } from '../utils/wavEncoder';
+import { clipPlaybackWindow, getAudioClipBuffer, projectEndBeat } from './audioClip';
 import { LiveNoteHandle, scheduleInstrumentNote } from './instrumentSynth';
 
 function createConcertHallImpulse(ctx: BaseAudioContext, durationSec = 2.0, decay = 2.6): AudioBuffer {
@@ -54,6 +55,7 @@ class SonoraAudioEngine {
   private rafId: number | null = null;
   private listeners = new Set<PlaybackListener>();
   private liveNotes = new Map<string, LiveNoteHandle>();
+  private audioNodes: AudioBufferSourceNode[] = [];
 
   public ensureContext(): AudioContext {
     if (!this.ctx) {
@@ -169,7 +171,7 @@ class SonoraAudioEngine {
     if (typeof fromBeat === 'number') {
       this.currentBeat = Math.max(0, fromBeat);
     }
-    const totalBeats = getScoreTotalBeats(this.project.tracks, this.project.timeSignature.numerator);
+    const totalBeats = projectEndBeat(this.project, getScoreTotalBeats(this.project.tracks, this.project.timeSignature.numerator));
     if (this.currentBeat >= totalBeats - 0.05) {
       this.currentBeat = 0;
     }
@@ -181,6 +183,7 @@ class SonoraAudioEngine {
     this.lastMetronomeBeat = Math.floor(this.currentBeat) - 1;
 
     this.startLoops();
+    this.scheduleAudioClips(this.currentBeat);
     this.emit();
   }
 
@@ -207,6 +210,7 @@ class SonoraAudioEngine {
       this.anchorCtxTime = this.ctx.currentTime + 0.02;
       this.scheduledUntilBeat = this.currentBeat - 0.001;
       this.lastMetronomeBeat = Math.floor(this.currentBeat) - 1;
+      this.scheduleAudioClips(this.currentBeat);
     }
     this.emit();
   }
@@ -230,6 +234,7 @@ class SonoraAudioEngine {
   }
 
   private stopLoops() {
+    this.stopAudioClips();
     if (this.schedulerTimer !== null) {
       clearInterval(this.schedulerTimer);
       this.schedulerTimer = null;
@@ -244,7 +249,7 @@ class SonoraAudioEngine {
     if (!this.ctx || !this.project || !this.isPlaying) return;
     const secPerBeat = 60 / this.project.bpm;
     const elapsedSec = Math.max(0, this.ctx.currentTime - this.anchorCtxTime);
-    const totalBeats = getScoreTotalBeats(this.project.tracks, this.project.timeSignature.numerator);
+    const totalBeats = projectEndBeat(this.project, getScoreTotalBeats(this.project.tracks, this.project.timeSignature.numerator));
     const nextBeat = this.anchorBeat + elapsedSec / secPerBeat;
 
     if (nextBeat >= totalBeats) {
@@ -255,6 +260,7 @@ class SonoraAudioEngine {
         this.anchorCtxTime = this.ctx.currentTime;
         this.scheduledUntilBeat = wrapped - 0.001;
         this.lastMetronomeBeat = Math.floor(wrapped) - 1;
+        this.scheduleAudioClips(wrapped);
       } else {
         this.currentBeat = 0;
         this.isPlaying = false;
@@ -270,7 +276,7 @@ class SonoraAudioEngine {
     const secPerBeat = 60 / this.project.bpm;
     const lookaheadSec = 0.14;
     const now = this.ctx.currentTime;
-    const totalBeats = getScoreTotalBeats(this.project.tracks, this.project.timeSignature.numerator);
+    const totalBeats = projectEndBeat(this.project, getScoreTotalBeats(this.project.tracks, this.project.timeSignature.numerator));
 
     const windowEndBeat = this.anchorBeat + (now + lookaheadSec - this.anchorCtxTime) / secPerBeat;
     const fromBeat = this.scheduledUntilBeat;
@@ -326,6 +332,62 @@ class SonoraAudioEngine {
     g.connect(this.masterGain);
     osc.start(when);
     osc.stop(when + 0.055);
+  }
+
+  /** 停止当前所有原声轨播放（暂停 / 停止 / 跳转 / 循环回到开头时调用） */
+  private stopAudioClips() {
+    for (const node of this.audioNodes) {
+      try {
+        node.stop();
+      } catch {
+        // 已经结束的节点忽略
+      }
+    }
+    this.audioNodes = [];
+  }
+
+  /** 从某个拍位置重新排布全部原声轨（音频不做时间伸缩，只按拍对齐） */
+  private scheduleAudioClips(fromBeat: number) {
+    this.stopAudioClips();
+    if (!this.ctx || !this.project || !this.masterGain) return;
+    const ctx = this.ctx;
+    const hasSolo = this.project.tracks.some((t) => t.solo);
+
+    for (const track of this.project.tracks) {
+      if (!track.audio) continue;
+      if (track.muted || (hasSolo && !track.solo)) continue;
+      const buffer = getAudioClipBuffer(track.audio.id);
+      if (!buffer) continue;
+      const win = clipPlaybackWindow(track.audio, fromBeat, this.project.bpm);
+      if (!win) continue;
+
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+
+      const gain = ctx.createGain();
+      gain.gain.value = Math.max(0, track.volume) * Math.max(0, track.audio.gain ?? 1);
+
+      let tail: AudioNode = gain;
+      if (typeof ctx.createStereoPanner === 'function') {
+        const panner = ctx.createStereoPanner();
+        panner.pan.value = Math.max(-1, Math.min(1, track.pan));
+        gain.connect(panner);
+        tail = panner;
+      }
+      source.connect(gain);
+      tail.connect(this.masterGain);
+
+      const when = Math.max(ctx.currentTime, this.anchorCtxTime + win.whenOffsetSec);
+      try {
+        source.start(when, win.offsetSec, win.durationSec);
+      } catch {
+        continue;
+      }
+      source.onended = () => {
+        this.audioNodes = this.audioNodes.filter((n) => n !== source);
+      };
+      this.audioNodes.push(source);
+    }
   }
 
   /**
@@ -473,6 +535,20 @@ class SonoraAudioEngine {
           pan: track.pan,
         });
       }
+    }
+
+    for (const track of project.tracks) {
+      if (!track.audio) continue;
+      if (track.muted || (hasSolo && !track.solo)) continue;
+      const buffer = getAudioClipBuffer(track.audio.id);
+      if (!buffer) continue;
+      const source = offline.createBufferSource();
+      source.buffer = buffer;
+      const clipGain = offline.createGain();
+      clipGain.gain.value = Math.max(0, track.volume) * Math.max(0, track.audio.gain ?? 1);
+      source.connect(clipGain);
+      clipGain.connect(master);
+      source.start(0.08 + Math.max(0, track.audio.startBeat) * secPerBeat);
     }
 
     const rendered = await offline.startRendering();

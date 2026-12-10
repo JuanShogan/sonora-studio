@@ -28,7 +28,7 @@ import { getKeyInfo } from '../utils/musicTheory';
 interface AudioTranscriberModalProps {
   open: boolean;
   onClose: () => void;
-  onImportProject: (project: ScoreProject) => void;
+  onImportProject: (project: ScoreProject, audio?: { buffer: AudioBuffer; name: string }) => void;
 }
 
 export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
@@ -37,6 +37,7 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
   onImportProject,
 }) => {
   const [options, setOptions] = useState<TranscriptionOptions>({ ...DEFAULT_TRANSCRIPTION_OPTIONS });
+  const [keepOriginal, setKeepOriginal] = useState(true);
   const [fileName, setFileName] = useState<string>('');
   const [audioBuffer, setAudioBuffer] = useState<AudioBuffer | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -572,6 +573,15 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-1">
+                <label className="mr-auto flex items-center gap-1.5 text-[11px] font-medium text-[#4b4d52]">
+                  <input
+                    type="checkbox"
+                    checked={keepOriginal}
+                    onChange={(e) => setKeepOriginal(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-[#0a0a0a]"
+                  />
+                  保留原声轨（原声演奏）
+                </label>
                 <button
                   type="button"
                   onClick={onClose}
@@ -583,7 +593,12 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                   type="button"
                   onClick={() => {
                     stopOriginalPlayback();
-                    onImportProject(result.project);
+                    onImportProject(
+                      result.project,
+                      keepOriginal && audioBuffer
+                        ? { buffer: audioBuffer, name: fileName || '原声采样' }
+                        : undefined
+                    );
                     onClose();
                   }}
                   className="syn-pill-black flex h-9 items-center gap-1.5 px-5 text-xs"

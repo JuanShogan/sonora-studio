@@ -365,6 +365,12 @@ export function scheduleInstrumentNote(
     erhu: 0.36,
     bianzhong: 0.46,
     tanggu: 0.26,
+    synth_supersaw: 0.18,
+    synth_fm_bell: 0.4,
+    synth_sub_bass: 0.05,
+    synth_warm_pad: 0.5,
+    guqin: 0.34,
+    marimba: 0.2,
   };
 
   // Subtle stereo width for piano based on pitch (bass slightly left, treble slightly right)
@@ -1030,6 +1036,219 @@ export function scheduleInstrumentNote(
         return o;
       });
       registerStop(env.gain, oscs, release);
+      break;
+    }
+
+    case 'synth_supersaw': {
+      const release = 0.28;
+      const tailEnd = t + dur + release + 0.15;
+
+      const detunes = [-14, -7, 0, 7, 14];
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = 2.4;
+      lp.frequency.setValueAtTime(Math.min(12000, freq * 9), t);
+      lp.frequency.exponentialRampToValueAtTime(Math.max(600, freq * 3), t + 0.22);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.24, t + 0.012);
+      env.gain.setTargetAtTime(vel * 0.17, t + 0.03, 0.09);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+
+      lp.connect(env);
+      env.connect(trackOut);
+
+      const oscs = detunes.map((d) => {
+        const o = ctx.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(freq, t);
+        o.detune.setValueAtTime(d, t);
+        o.connect(lp);
+        o.start(t);
+        o.stop(tailEnd);
+        return o;
+      });
+      registerStop(env.gain, oscs, release);
+      break;
+    }
+
+    case 'synth_fm_bell': {
+      const release = 0.9;
+      const tailEnd = t + dur + release + 0.2;
+
+      const carrier = ctx.createOscillator();
+      carrier.type = 'sine';
+      carrier.frequency.setValueAtTime(freq, t);
+
+      const mod = ctx.createOscillator();
+      mod.type = 'sine';
+      mod.frequency.setValueAtTime(freq * 3.5, t);
+
+      const modGain = ctx.createGain();
+      modGain.gain.setValueAtTime(freq * 2.2, t);
+      modGain.gain.exponentialRampToValueAtTime(Math.max(1, freq * 0.08), t + 0.5);
+      mod.connect(modGain);
+      modGain.connect(carrier.frequency);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.3, t + 0.004);
+      env.gain.exponentialRampToValueAtTime(Math.max(0.0002, vel * 0.02), t + Math.max(0.35, dur));
+      env.gain.setTargetAtTime(0.0001, t + Math.max(0.4, dur), release / 3);
+
+      carrier.connect(env);
+      env.connect(trackOut);
+      carrier.start(t);
+      mod.start(t);
+      carrier.stop(tailEnd);
+      mod.stop(tailEnd);
+      registerStop(env.gain, [carrier, mod], release);
+      break;
+    }
+
+    case 'synth_sub_bass': {
+      const release = 0.18;
+      const tailEnd = t + dur + release + 0.1;
+
+      const sub = ctx.createOscillator();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(freq, t);
+
+      const sq = ctx.createOscillator();
+      sq.type = 'square';
+      sq.frequency.setValueAtTime(freq, t);
+      const sqGain = ctx.createGain();
+      sqGain.gain.value = 0.18;
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(Math.min(1400, freq * 6), t);
+      lp.frequency.exponentialRampToValueAtTime(Math.max(180, freq * 1.6), t + 0.12);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.4, t + 0.008);
+      env.gain.setTargetAtTime(vel * 0.28, t + 0.02, 0.12);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+
+      sub.connect(lp);
+      sq.connect(sqGain);
+      sqGain.connect(lp);
+      lp.connect(env);
+      env.connect(trackOut);
+      sub.start(t);
+      sq.start(t);
+      sub.stop(tailEnd);
+      sq.stop(tailEnd);
+      registerStop(env.gain, [sub, sq], release);
+      break;
+    }
+
+    case 'synth_warm_pad': {
+      const attack = Math.min(0.5, dur * 0.5);
+      const release = 0.9;
+      const tailEnd = t + dur + release + 0.25;
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = 0.9;
+      lp.frequency.setValueAtTime(Math.max(420, freq * 1.2), t);
+      lp.frequency.linearRampToValueAtTime(Math.min(3200, freq * 3.2), t + Math.min(1.2, dur));
+      lp.frequency.linearRampToValueAtTime(Math.max(420, freq * 1.2), tailEnd);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.18, t + attack);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+
+      lp.connect(env);
+      env.connect(trackOut);
+
+      const oscs = [-9, 0, 9].map((d, idx) => {
+        const o = ctx.createOscillator();
+        o.type = idx === 1 ? 'sine' : 'triangle';
+        o.frequency.setValueAtTime(freq, t);
+        o.detune.setValueAtTime(d, t);
+        o.connect(lp);
+        o.start(t);
+        o.stop(tailEnd);
+        return o;
+      });
+      registerStop(env.gain, oscs, release);
+      break;
+    }
+
+    case 'guqin': {
+      const release = 0.6;
+      const tailEnd = t + dur + release + 0.2;
+
+      const body = ctx.createOscillator();
+      body.type = 'triangle';
+      body.frequency.setValueAtTime(freq, t);
+
+      const overtone = ctx.createOscillator();
+      overtone.type = 'sine';
+      overtone.frequency.setValueAtTime(freq * 2, t);
+      const overtoneGain = ctx.createGain();
+      overtoneGain.gain.setValueAtTime(0.4, t);
+      overtoneGain.gain.exponentialRampToValueAtTime(0.02, t + 0.6);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = 1.6;
+      lp.frequency.setValueAtTime(Math.min(5200, freq * 7), t);
+      lp.frequency.exponentialRampToValueAtTime(Math.max(500, freq * 2), t + 0.35);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.3, t + 0.006);
+      env.gain.exponentialRampToValueAtTime(Math.max(0.0004, vel * 0.06), t + Math.max(0.3, dur));
+      env.gain.setTargetAtTime(0.0001, t + Math.max(0.35, dur), release / 3);
+
+      body.connect(lp);
+      overtone.connect(overtoneGain);
+      overtoneGain.connect(lp);
+      lp.connect(env);
+      env.connect(trackOut);
+      body.start(t);
+      overtone.start(t);
+      body.stop(tailEnd);
+      overtone.stop(tailEnd);
+      registerStop(env.gain, [body, overtone], release);
+      break;
+    }
+
+    case 'marimba': {
+      const release = 0.35;
+      const tailEnd = t + dur + release + 0.12;
+
+      const fundamental = ctx.createOscillator();
+      fundamental.type = 'sine';
+      fundamental.frequency.setValueAtTime(freq, t);
+
+      const bar = ctx.createOscillator();
+      bar.type = 'sine';
+      bar.frequency.setValueAtTime(freq * 4, t);
+      const barGain = ctx.createGain();
+      barGain.gain.setValueAtTime(0.34, t);
+      barGain.gain.exponentialRampToValueAtTime(0.01, t + 0.14);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.32, t + 0.004);
+      env.gain.exponentialRampToValueAtTime(Math.max(0.0004, vel * 0.04), t + Math.max(0.28, dur));
+      env.gain.setTargetAtTime(0.0001, t + Math.max(0.3, dur), release / 3);
+
+      fundamental.connect(env);
+      bar.connect(barGain);
+      barGain.connect(env);
+      env.connect(trackOut);
+      fundamental.start(t);
+      bar.start(t);
+      fundamental.stop(tailEnd);
+      bar.stop(tailEnd);
+      registerStop(env.gain, [fundamental, bar], release);
       break;
     }
   }

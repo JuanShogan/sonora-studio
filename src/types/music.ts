@@ -19,7 +19,13 @@ export type InstrumentId =
   | 'pipa'
   | 'erhu'
   | 'bianzhong'
-  | 'tanggu';
+  | 'tanggu'
+  | 'synth_supersaw'
+  | 'synth_fm_bell'
+  | 'synth_sub_bass'
+  | 'synth_warm_pad'
+  | 'guqin'
+  | 'marimba';
 
 export interface InstrumentDefinition {
   id: InstrumentId;
@@ -44,9 +50,25 @@ export interface NoteEvent {
   velocity: number; // 0.05..1
 }
 
+/** 原声轨：直接回放上传音频（不做时间伸缩），与节拍网格对齐 */
+export interface AudioClipSource {
+  id: string;
+  name: string;
+  durationSeconds: number;
+  sampleRate: number;
+  /** 在时间线上的起始拍 */
+  startBeat: number;
+  /** 额外增益 0..2 */
+  gain: number;
+}
+
+export type TrackKind = 'instrument' | 'audio';
+
 export interface Track {
   id: string;
   name: string;
+  kind?: TrackKind;
+  audio?: AudioClipSource;
   instrument: InstrumentId;
   color: string;
   volume: number; // 0..1

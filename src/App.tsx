@@ -27,6 +27,12 @@ import {
   X,
   Wand2,
 } from 'lucide-react';
+import {
+  createAudioClipTrack,
+  isAudioTrack,
+  projectEndBeat,
+  registerAudioClipBuffer,
+} from './audio/audioClip';
 import { audioEngine, PlaybackStateSnapshot } from './audio/audioEngine';
 import { AudioTranscriberModal } from './components/AudioTranscriberModal';
 import { ChordStrip } from './components/ChordStrip';
@@ -210,8 +216,8 @@ export default function App() {
   );
 
   const totalBeats = useMemo(
-    () => getScoreTotalBeats(project.tracks, project.timeSignature.numerator || 4),
-    [project.tracks, project.timeSignature.numerator]
+    () => projectEndBeat(project, getScoreTotalBeats(project.tracks, project.timeSignature.numerator || 4)),
+    [project]
   );
 
   const totalNotes = useMemo(
@@ -1216,7 +1222,7 @@ export default function App() {
                       >
                         <span className="truncate">{inst?.name ?? tr.instrument}</span>
                         <span className="ml-2 flex shrink-0 items-center gap-0.5 text-[10px] text-[#666]">
-                          <span>{tr.notes.length} 音</span>
+                          <span>{isAudioTrack(tr) ? '原声轨' : `${tr.notes.length} 音`}</span>
                           <ArrowUpRight className="h-3 w-3" />
                         </span>
                       </button>
@@ -1433,8 +1439,19 @@ export default function App() {
       <AudioTranscriberModal
         open={transcriberOpen}
         onClose={() => setTranscriberOpen(false)}
-        onImportProject={(imported) => {
-          loadProject(imported, `已载入扒谱结果（${imported.tracks.length} 轨）`);
+        onImportProject={(imported, audio) => {
+          if (!audio) {
+            loadProject(imported, `已载入扒谱结果（${imported.tracks.length} 轨）`);
+            return;
+          }
+          const clipTrack = createAudioClipTrack(audio.buffer, audio.name);
+          if (clipTrack.audio) registerAudioClipBuffer(clipTrack.audio.id, audio.buffer);
+          const merged: ScoreProject = {
+            ...imported,
+            sourceAudioName: audio.name,
+            tracks: [...imported.tracks, clipTrack],
+          };
+          loadProject(merged, `已载入扒谱结果 + 原声轨（${merged.tracks.length} 轨）`);
         }}
       />
 
