@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { audioEngine, PlaybackStateSnapshot } from './audio/audioEngine';
 import { AudioTranscriberModal } from './components/AudioTranscriberModal';
+import { ChordStrip } from './components/ChordStrip';
 import { InstrumentPickerModal } from './components/InstrumentPickerModal';
 import { JianpuView } from './components/JianpuView';
 import { PianoRollView } from './components/PianoRollView';
@@ -36,6 +37,7 @@ import { VirtualInstrumentDeck } from './components/VirtualInstrumentDeck';
 import { INSTRUMENT_MAP } from './data/instruments';
 import { cloneProject, PRESET_SCORES } from './data/presets';
 import { InstrumentId, NoteEvent, ScoreProject, ScoreViewTab, Track } from './types/music';
+import { analyzeProjectChords } from './utils/chordAnalysis';
 import { exportScoreToMidi } from './utils/midiCodec';
 import {
   createId,
@@ -193,6 +195,15 @@ export default function App() {
   const totalNotes = useMemo(
     () => project.tracks.reduce((sum, t) => sum + t.notes.length, 0),
     [project.tracks]
+  );
+
+  const chordSegments = useMemo(
+    () =>
+      analyzeProjectChords(project, {
+        beatsPerMeasure: project.timeSignature.numerator || 4,
+        totalBeats: Math.max(totalBeats, project.timeSignature.numerator || 4),
+      }),
+    [project, totalBeats]
   );
 
   const progressPct = Math.min(100, Math.max(0, (playback.currentBeat / Math.max(1, totalBeats)) * 100));
@@ -802,6 +813,14 @@ export default function App() {
       <div className="flex min-h-0 flex-1 gap-3.5 overflow-hidden px-4 pb-3.5">
         {/* Left 72%: Main Score Bento Card + Collapsible Virtual Instrument Card */}
         <main className="flex min-w-0 flex-1 flex-col gap-3 overflow-hidden">
+          <ChordStrip
+            segments={chordSegments}
+            beatsPerMeasure={project.timeSignature.numerator || 4}
+            currentBeat={playback.currentBeat}
+            isPlaying={playback.isPlaying}
+            onSeek={(beat) => audioEngine.seek(beat)}
+          />
+
           <div className="syn-card min-h-0 flex-1 overflow-hidden">
             {activeTab === 'pianoroll' && (
               <PianoRollView
