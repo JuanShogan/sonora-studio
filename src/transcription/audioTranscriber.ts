@@ -9,6 +9,7 @@ import {
 } from '../types/music';
 import { createId, midiToFreq } from '../utils/musicTheory';
 import { computeWaveformPeaks, downmixAndResample, fftRadix2, getHannWindow } from './fft';
+import { refineNotes } from './noteRefinement';
 
 export interface TranscriptionProgress {
   stage: string;
@@ -176,7 +177,8 @@ function quantizeNotesToBeats(
   rawNotes: RawDetectedNote[],
   bpm: number,
   phaseSec: number,
-  grid: 0 | 0.25 | 0.5
+  grid: 0 | 0.25 | 0.5,
+  maxPolyphony = 4
 ): NoteEvent[] {
   const secPerBeat = 60 / bpm;
   const out: NoteEvent[] = [];
@@ -214,7 +216,14 @@ function quantizeNotesToBeats(
       deduped.push(n);
     }
   }
-  return deduped;
+
+  // 多声部精修：只限制同一时刻的叠音数量，保留同音再起音与短音符
+  return refineNotes(deduped, {
+    maxPolyphony: Math.max(8, maxPolyphony),
+    maxGapBeats: 0,
+    minDurationBeats: 0,
+    grid: 0,
+  });
 }
 
 function guessLeadInstrument(
@@ -690,7 +699,7 @@ export function transcribeAudioSamples(
   const hints: { trackName: string; instrument: InstrumentId; reason: string }[] = [];
 
   if (options.mode === 'piano') {
-    const pianoNotes = quantizeNotesToBeats(rawNotes, detectedBpm, quantizeOriginSec, options.quantizeGrid);
+    const pianoNotes = quantizeNotesToBeats(rawNotes, detectedBpm, quantizeOriginSec, options.quantizeGrid, options.maxPolyphony);
     tracks.push({
       id: createId('trk'),
       name: '识别全音域钢琴轨',
@@ -718,7 +727,7 @@ export function transcribeAudioSamples(
       }
     }
     const leadGuess = guessLeadInstrument(monoRaw, detectedKey, percussiveRatio);
-    const melNotes = quantizeNotesToBeats(monoRaw, detectedBpm, quantizeOriginSec, options.quantizeGrid);
+    const melNotes = quantizeNotesToBeats(monoRaw, detectedBpm, quantizeOriginSec, options.quantizeGrid, options.maxPolyphony);
     tracks.push({
       id: createId('trk'),
       name: '识别主旋律轨',
@@ -783,9 +792,9 @@ export function transcribeAudioSamples(
     }
 
     const leadGuess = guessLeadInstrument(melodyRaw, detectedKey, percussiveRatio);
-    const melNotes = quantizeNotesToBeats(melodyRaw, detectedBpm, quantizeOriginSec, options.quantizeGrid);
-    const harmNotes = quantizeNotesToBeats(harmonyRaw, detectedBpm, quantizeOriginSec, options.quantizeGrid);
-    const bassNotes = quantizeNotesToBeats(bassRaw, detectedBpm, quantizeOriginSec, options.quantizeGrid);
+    const melNotes = quantizeNotesToBeats(melodyRaw, detectedBpm, quantizeOriginSec, options.quantizeGrid, options.maxPolyphony);
+    const harmNotes = quantizeNotesToBeats(harmonyRaw, detectedBpm, quantizeOriginSec, options.quantizeGrid, options.maxPolyphony);
+    const bassNotes = quantizeNotesToBeats(bassRaw, detectedBpm, quantizeOriginSec, options.quantizeGrid, options.maxPolyphony);
 
     if (melNotes.length > 0) {
       tracks.push({
