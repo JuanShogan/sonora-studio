@@ -78,7 +78,7 @@ export interface ScoreProject {
   sourceAudioName?: string;
 }
 
-export type ScoreViewTab = 'pianoroll' | 'jianpu' | 'staff';
+export type ScoreViewTab = 'pianoroll' | 'jianpu' | 'staff' | 'tab';
 
 export type TranscriptionMode = 'multitrack' | 'piano' | 'melody';
 

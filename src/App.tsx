@@ -34,6 +34,7 @@ import { JianpuView } from './components/JianpuView';
 import { PianoRollView } from './components/PianoRollView';
 import { SpectrumVisualizer } from './components/SpectrumVisualizer';
 import { StaffView } from './components/StaffView';
+import { TabView } from './components/TabView';
 import { VirtualInstrumentDeck } from './components/VirtualInstrumentDeck';
 import { INSTRUMENT_MAP } from './data/instruments';
 import { cloneProject, PRESET_SCORES } from './data/presets';
@@ -773,7 +774,7 @@ export default function App() {
           </div>
           {/* Minimal Synetica dash-dot view indicator */}
           <div className="mb-1.5 hidden items-center gap-1.5 sm:flex">
-            {(['pianoroll', 'jianpu', 'staff'] as ScoreViewTab[]).map((tab) => (
+            {(['pianoroll', 'jianpu', 'staff', 'tab'] as ScoreViewTab[]).map((tab) => (
               <button
                 key={tab}
                 type="button"
@@ -929,6 +930,17 @@ export default function App() {
             )}
             {activeTab === 'staff' && (
               <StaffView
+                project={project}
+                selectedTrackId={activeTrack?.id ?? ''}
+                currentBeat={playback.currentBeat}
+                isPlaying={playback.isPlaying}
+                onSelectTrack={setSelectedTrackId}
+                onSeek={(beat) => audioEngine.seek(beat)}
+                onSelectNote={setSelectedNoteId}
+              />
+            )}
+            {activeTab === 'tab' && (
+              <TabView
                 project={project}
                 selectedTrackId={activeTrack?.id ?? ''}
                 currentBeat={playback.currentBeat}
