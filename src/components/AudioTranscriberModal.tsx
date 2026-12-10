@@ -470,6 +470,32 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
           {error && (
             <div className="rounded-[14px] border border-[#fecaca] bg-[#fef2f2] px-4 py-3 text-xs text-[#dc2626]">
               {error}
+              {audioBuffer && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopOriginalPlayback();
+                    const baseName = (fileName || '原声导入').split('.').slice(0, -1).join('.') || '原声导入';
+                    onImportProject(
+                      {
+                          id: `audio_${Date.now().toString(36)}`,
+                          title: baseName,
+                          bpm: 100,
+                          timeSignature: { numerator: 4, denominator: 4 },
+                          keySignature: { tonic: 0, mode: 'major' },
+                          tracks: [],
+                          sourceAudioName: fileName || '原声导入',
+                      },
+                      { buffer: audioBuffer, name: fileName || '原声导入' }
+                    );
+                    onClose();
+                  }}
+                  className="syn-pill-black mt-2.5 inline-flex h-8 items-center gap-1.5 px-3 text-[11px]"
+                >
+                  <Play className="h-3 w-3 fill-current text-[#76fb91]" />
+                  <span>跳过扒谱，仅导入原声轨</span>
+                </button>
+              )}
             </div>
           )}
 
