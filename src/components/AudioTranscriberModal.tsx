@@ -17,7 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { audioEngine } from '../audio/audioEngine';
-import { INSTRUMENT_MAP } from '../data/instruments';
+import { CATEGORY_META, INSTRUMENT_MAP, INSTRUMENTS } from '../data/instruments';
 import { PRESET_SCORES } from '../data/presets';
 import {
   DEFAULT_TRANSCRIPTION_OPTIONS,
@@ -26,6 +26,8 @@ import {
 import type { NeuralInferenceCache } from '../transcription/neuralTranscriber';
 import { runAudioTranscriptionWithCache } from '../transcription/runTranscription';
 import {
+  InstrumentCategory,
+  InstrumentId,
   ScoreProject,
   TranscriptionEngine,
   TranscriptionMode,
@@ -325,6 +327,34 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
       playScore: mode === 'score' || mode === 'both',
       maxSeconds: 22,
       onEnded: () => setPreviewMode('none'),
+    });
+  };
+
+  const handleChangeTrackInstrument = (trackId: string, nextInstrument: InstrumentId) => {
+    setResult((prev) => {
+      if (!prev) return prev;
+      const updatedProject: ScoreProject = {
+        ...prev.project,
+        tracks: prev.project.tracks.map((t) =>
+          t.id === trackId ? { ...t, instrument: nextInstrument } : t
+        ),
+      };
+      if (previewMode !== 'none') {
+        audioEngine.previewTranscribedProject(updatedProject, {
+          originalBuffer: audioBuffer,
+          trimStartSec: prev.meta.audioTrimStartSec ?? 0,
+          playOriginal: previewMode === 'original' || previewMode === 'both',
+          playScore: previewMode === 'score' || previewMode === 'both',
+          maxSeconds: 22,
+          onEnded: () => setPreviewMode('none'),
+        });
+      } else {
+        audioEngine.previewInstrumentDemo(nextInstrument);
+      }
+      return {
+        ...prev,
+        project: updatedProject,
+      };
     });
   };
 
@@ -810,30 +840,94 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {result.project.tracks.map((tr, idx) => {
                   const hint = result.meta.detectedInstrumentHints[idx];
                   const inst = INSTRUMENT_MAP[tr.instrument];
+                  const isDrumTrack = Boolean(inst?.isPercussion);
+                  const quickCandidates: InstrumentId[] = [];
+                  if (hint?.instrument) quickCandidates.push(hint.instrument);
+                  for (const alt of hint?.alternatives ?? []) {
+                    if (!quickCandidates.includes(alt)) quickCandidates.push(alt);
+                  }
+                  if (!quickCandidates.includes(tr.instrument)) {
+                    quickCandidates.unshift(tr.instrument);
+                  }
                   return (
                     <div
                       key={tr.id}
-                      className="flex items-center justify-between rounded-[12px] border border-[#f0f0f0] bg-[#fafafa] px-3 py-2 text-xs"
+                      className="flex flex-col gap-2 rounded-[12px] border border-[#f0f0f0] bg-[#fafafa] px-3 py-2.5 text-xs"
                     >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 font-semibold text-black">
-                          <span
-                            className="h-2 w-2 shrink-0 rounded-full"
-                            style={{ backgroundColor: tr.color }}
-                          />
-                          <span className="truncate">{tr.name}</span>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 font-semibold text-black">
+                            <span
+                              className="h-2 w-2 shrink-0 rounded-full"
+                              style={{ backgroundColor: tr.color }}
+                            />
+                            <span className="truncate">{tr.name}</span>
+                          </div>
+                          <div className="mt-0.5 text-[10.5px] leading-snug text-[#73767d]">
+                            {hint ? hint.reason : inst?.description}
+                          </div>
                         </div>
-                        <div className="mt-0.5 truncate text-[11px] text-[#73767d]">
-                          {inst?.name} {hint ? `· ${hint.reason}` : ''}
-                        </div>
+                        <span className="shrink-0 rounded-full bg-white px-2.5 py-0.5 font-mono-num text-[11px] font-semibold text-black">
+                          {tr.notes.length} 音符
+                        </span>
                       </div>
-                      <span className="ml-2 shrink-0 rounded-full bg-white px-2.5 py-0.5 font-mono-num text-[11px] font-semibold text-black">
-                        {tr.notes.length} 音符
-                      </span>
+
+                      {/* 1-click restoration timbre chips + full 88-instrument selector */}
+                      <div className="flex flex-wrap items-center gap-1">
+                        {quickCandidates.slice(0, 4).map((candId) => {
+                          const cand = INSTRUMENT_MAP[candId];
+                          if (!cand) return null;
+                          const selected = tr.instrument === candId;
+                          return (
+                            <button
+                              key={candId}
+                              type="button"
+                              onClick={() => handleChangeTrackInstrument(tr.id, candId)}
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-medium transition ${
+                                selected
+                                  ? 'bg-black text-[#76fb91]'
+                                  : 'border border-[#e5e5e5] bg-white text-[#52525b] hover:border-black/30 hover:text-black'
+                              }`}
+                              title={`切换为「${cand.name}」试听还原效果`}
+                            >
+                              {cand.shortLabel}
+                            </button>
+                          );
+                        })}
+
+                        <select
+                          value={tr.instrument}
+                          onChange={(e) =>
+                            handleChangeTrackInstrument(tr.id, e.target.value as InstrumentId)
+                          }
+                          aria-label={`${tr.name} 乐器音色`}
+                          className="ml-auto max-w-[132px] rounded-full border border-[#e5e5e5] bg-white px-2 py-0.5 text-[10px] font-medium text-black outline-none hover:border-black/40"
+                        >
+                          {(['modern', 'classical', 'folk', 'electronic'] as InstrumentCategory[]).map(
+                            (cat) => {
+                              const catItems = INSTRUMENTS.filter(
+                                (item) =>
+                                  item.category === cat &&
+                                  (isDrumTrack ? Boolean(item.isPercussion) : !item.isPercussion)
+                              );
+                              if (catItems.length === 0) return null;
+                              return (
+                                <optgroup key={cat} label={CATEGORY_META[cat].label}>
+                                  {catItems.map((item) => (
+                                    <option key={item.id} value={item.id}>
+                                      {item.name}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              );
+                            }
+                          )}
+                        </select>
+                      </div>
                     </div>
                   );
                 })}

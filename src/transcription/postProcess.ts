@@ -13,14 +13,14 @@ import { createId, midiToFreq } from '../utils/musicTheory';
 import { computeWaveformPeaks, fftRadix2, getHannWindow } from './fft';
 import { refineNotes } from './noteRefinement';
 
-export interface RawDetectedNote {
-  midi: number;
-  startSec: number;
-  durationSec: number;
-  velocity: number;
-  avgCentroidHz: number;
-  attackSharpness: number;
-}
+import {
+  computeTrackTimbreProfile,
+  matchDrumKitInstrument,
+  matchTrackInstrument,
+  NoteTimbreMetrics,
+} from './timbreClassifier';
+
+export type RawDetectedNote = NoteTimbreMetrics;
 
 export interface SharedAudioFeatures {
   sampleRate: number;
@@ -29,12 +29,19 @@ export interface SharedAudioFeatures {
   spectrogramPreview: number[][];
   onsetEnv: Float32Array;
   onsetHopSec: number;
+  magFrames: Float32Array[];
   percFrames: Float32Array[];
   percHopSec: number;
   percFftSize: number;
   percussiveRatio: number;
   frameCentroids: Float32Array;
+  frameRolloffHz: Float32Array;
+  frameFlatness: Float32Array;
+  frameRms: Float32Array;
   centroidHopSec: number;
+  subKickTailRatio: number;
+  midHandDrumRatio: number;
+  highHatRatio: number;
   tempoEst: { bpm: number; phaseSec: number };
 }
 
@@ -289,9 +296,15 @@ export function computeSharedAudioFeatures(
   const numPercFrames = Math.ceil(numFrames / percStep);
   const magFrames: Float32Array[] = new Array(numPercFrames);
   const frameCentroids = new Float32Array(numPercFrames);
+  const frameRolloffHz = new Float32Array(numPercFrames);
+  const frameFlatness = new Float32Array(numPercFrames);
+  const frameRms = new Float32Array(numPercFrames);
 
   const bassEndBin = Math.min(maxBin - 1, Math.ceil((220 * fftSize) / sampleRate));
   const midEndBin = Math.min(maxBin - 1, Math.ceil((2400 * fftSize) / sampleRate));
+  const flatStartBin = Math.max(2, Math.floor((380 * fftSize) / sampleRate));
+  const flatEndBin = Math.min(maxBin - 1, Math.ceil((5400 * fftSize) / sampleRate));
+  const binHz = sampleRate / fftSize;
 
   for (let f = 0; f < numFrames; f++) {
     const start = f * hopSize - halfFft;
@@ -312,6 +325,10 @@ export function computeSharedAudioFeatures(
     const mag = saveMag ? new Float32Array(maxBin) : null;
     let centNum = 0;
     let centDen = 0;
+    let energySqSum = 0;
+    let flatLogSum = 0;
+    let flatLinSum = 0;
+    let flatCount = 0;
 
     for (let k = 1; k < maxBin; k++) {
       const m = Math.hypot(re[k], im[k]);
@@ -328,8 +345,14 @@ export function computeSharedAudioFeatures(
       if (mag) {
         mag[k] = m;
         if (k >= 2) {
-          centNum += m * ((k * sampleRate) / fftSize);
+          centNum += m * (k * binHz);
           centDen += m;
+          energySqSum += m * m;
+        }
+        if (k >= flatStartBin && k <= flatEndBin) {
+          flatLogSum += Math.log(m + 1e-6);
+          flatLinSum += m + 1e-6;
+          flatCount++;
         }
       }
     }
@@ -342,6 +365,25 @@ export function computeSharedAudioFeatures(
     if (mag && pIdx < numPercFrames) {
       magFrames[pIdx] = mag;
       frameCentroids[pIdx] = centDen > 1e-6 ? centNum / centDen : 1000;
+      frameRms[pIdx] = Math.sqrt(energySqSum / Math.max(1, maxBin));
+
+      // 85% spectral energy roll-off
+      let cumE = 0;
+      const targetE = energySqSum * 0.85;
+      let rollHz = 2200;
+      for (let k = 2; k < maxBin; k++) {
+        cumE += mag[k] * mag[k];
+        if (cumE >= targetE) {
+          rollHz = k * binHz;
+          break;
+        }
+      }
+      frameRolloffHz[pIdx] = rollHz;
+
+      // Spectral flatness (geometric mean / arithmetic mean)
+      const gMean = flatCount > 0 ? Math.exp(flatLogSum / flatCount) : 0;
+      const aMean = flatCount > 0 ? flatLinSum / flatCount : 1;
+      frameFlatness[pIdx] = aMean > 1e-6 ? Math.min(1, gMean / aMean) : 0.05;
     }
   }
 
@@ -418,6 +460,43 @@ export function computeSharedAudioFeatures(
 
   const tempoEst = estimateTempoAndPhase(onsetEnv, onsetHopSec);
 
+  // Measure percussion band ratios for automatic drum kit classification (Acoustic vs TR-808 vs Latin vs Tanggu)
+  const subHiBin = Math.min(maxBin - 1, Math.max(3, Math.ceil((85 * fftSize) / sampleRate)));
+  const handLoBin = Math.min(maxBin - 1, Math.floor((200 * fftSize) / sampleRate));
+  const handHiBin = Math.min(maxBin - 1, Math.ceil((900 * fftSize) / sampleRate));
+  const hatLoBin = Math.min(maxBin - 1, Math.floor((5200 * fftSize) / sampleRate));
+
+  let subPercSum = 0;
+  let subHarmTailSum = 0;
+  let handPercSum = 0;
+  let hatPercSum = 0;
+  let totalPercBand = 1e-6;
+
+  for (let f = 0; f < numPercFrames; f++) {
+    const p = percFrames[f];
+    const m = magFrames[f];
+    if (!p || !m) continue;
+    for (let k = 2; k <= subHiBin; k++) {
+      subPercSum += p[k];
+      // Booming 808 kicks carry strong sustained tonal sub energy alongside percussive attack
+      subHarmTailSum += Math.max(0, m[k] - p[k]);
+      totalPercBand += p[k];
+    }
+    for (let k = handLoBin; k <= handHiBin; k++) {
+      handPercSum += p[k];
+      totalPercBand += p[k];
+    }
+    for (let k = hatLoBin; k < maxBin; k++) {
+      hatPercSum += p[k];
+      totalPercBand += p[k];
+    }
+  }
+
+  const subKickTailRatio =
+    subPercSum > 1e-4 ? Math.min(1, (subHarmTailSum / (subHarmTailSum + subPercSum * 3.5)) * 1.45) : 0;
+  const midHandDrumRatio = Math.min(1, handPercSum / totalPercBand);
+  const highHatRatio = Math.min(1, hatPercSum / totalPercBand);
+
   return {
     sampleRate,
     durationSeconds,
@@ -425,54 +504,121 @@ export function computeSharedAudioFeatures(
     spectrogramPreview,
     onsetEnv,
     onsetHopSec,
+    magFrames,
     percFrames,
     percHopSec,
     percFftSize: fftSize,
     percussiveRatio,
     frameCentroids,
+    frameRolloffHz,
+    frameFlatness,
+    frameRms,
     centroidHopSec: percHopSec,
+    subKickTailRatio,
+    midHandDrumRatio,
+    highHatRatio,
     tempoEst,
   };
 }
 
 /**
- * Enrich externally detected notes (e.g. from Basic Pitch neural model) with local spectral
- * centroid & attack sharpness measured directly from the audio features.
+ * Enrich detected notes (from either Basic Pitch neural model or DSP engine) with rich 8-dimensional
+ * acoustic timbre measurements sampled directly from the audio STFT at each note's exact span.
  */
 export function annotateNoteTimbre(
   notes: RawDetectedNote[],
   features: SharedAudioFeatures
 ): RawDetectedNote[] {
-  const { frameCentroids, centroidHopSec, onsetEnv, onsetHopSec } = features;
+  const {
+    frameCentroids,
+    frameRolloffHz,
+    frameFlatness,
+    frameRms,
+    magFrames,
+    percFftSize,
+    sampleRate,
+    centroidHopSec,
+    onsetEnv,
+    onsetHopSec,
+  } = features;
   if (frameCentroids.length === 0) return notes;
 
   let meanOnset = 0;
   for (let i = 0; i < onsetEnv.length; i++) meanOnset += onsetEnv[i];
   meanOnset = Math.max(1e-5, meanOnset / Math.max(1, onsetEnv.length));
+  const maxBin = magFrames[0]?.length ?? 0;
 
   return notes.map((n) => {
     const f0 = Math.max(0, Math.min(frameCentroids.length - 1, Math.floor(n.startSec / centroidHopSec)));
-    const f1 = Math.max(
+    const fEnd = Math.max(
       f0,
-      Math.min(frameCentroids.length - 1, Math.ceil((n.startSec + Math.min(0.6, n.durationSec)) / centroidHopSec))
+      Math.min(frameCentroids.length - 1, Math.ceil((n.startSec + Math.min(0.85, n.durationSec)) / centroidHopSec))
     );
+
     let cSum = 0;
+    let rSum = 0;
+    let flSum = 0;
     let cCnt = 0;
-    for (let f = f0; f <= f1; f++) {
+    let earlyRmsPeak = 1e-5;
+    let tailRmsSum = 0;
+    let tailCnt = 0;
+    const midSplit = f0 + Math.max(1, Math.floor((fEnd - f0) * 0.45));
+
+    // Harmonic odd/even and upper-overtone ratios sampled at exact harmonic bins k*freq
+    const baseHz = midiToFreq(n.midi);
+    let oddSum = 0;
+    let evenSum = 0;
+    let h1Sum = 0;
+    let upperSum = 0;
+
+    for (let f = f0; f <= fEnd; f++) {
       cSum += frameCentroids[f];
+      rSum += frameRolloffHz[f] ?? 2200;
+      flSum += frameFlatness[f] ?? 0.08;
       cCnt++;
+
+      const rms = frameRms[f] ?? 0;
+      if (f <= f0 + 3 && rms > earlyRmsPeak) earlyRmsPeak = rms;
+      if (f >= midSplit) {
+        tailRmsSum += rms;
+        tailCnt++;
+      }
+
+      const mag = magFrames[f];
+      if (mag && maxBin > 8 && f <= f0 + 10) {
+        for (let h = 1; h <= 6; h++) {
+          const b = Math.round((baseHz * h * percFftSize) / sampleRate);
+          if (b < 1 || b >= maxBin - 1) break;
+          const e = Math.max(mag[b - 1], mag[b], mag[b + 1]);
+          if (h === 1) h1Sum += e;
+          else upperSum += e;
+          if (h % 2 === 1) oddSum += e;
+          else evenSum += e;
+        }
+      }
     }
+
     const oIdx = Math.max(0, Math.min(onsetEnv.length - 1, Math.round(n.startSec / onsetHopSec)));
     const localPeakOnset = Math.max(
       onsetEnv[Math.max(0, oIdx - 1)] ?? 0,
       onsetEnv[oIdx] ?? 0,
       onsetEnv[Math.min(onsetEnv.length - 1, oIdx + 1)] ?? 0
     );
-    const attackSharpness = Math.max(0.15, Math.min(1, localPeakOnset / (meanOnset * 3.8)));
+    const attackSharpness = Math.max(0.14, Math.min(1, localPeakOnset / (meanOnset * 3.6)));
+    const tailAvg = tailCnt > 0 ? tailRmsSum / tailCnt : earlyRmsPeak * 0.45;
+    const sustainRatio = Math.max(0.1, Math.min(1, tailAvg / Math.max(1e-5, earlyRmsPeak)));
+    const oddRatio = oddSum + evenSum > 1e-5 ? oddSum / (oddSum + evenSum) : 0.52;
+    const upperHarmRatio = h1Sum + upperSum > 1e-5 ? upperSum / (h1Sum + upperSum) : 0.5;
+
     return {
       ...n,
       avgCentroidHz: cCnt > 0 ? cSum / cCnt : n.avgCentroidHz,
+      rolloffHz: cCnt > 0 ? rSum / cCnt : n.rolloffHz,
+      flatness: cCnt > 0 ? flSum / cCnt : n.flatness,
       attackSharpness,
+      sustainRatio,
+      oddRatio,
+      upperHarmRatio,
     };
   });
 }
@@ -668,63 +814,9 @@ export function guessLeadInstrument(
   notes: RawDetectedNote[],
   key: KeySignature,
   percussiveRatio: number
-): { instrument: InstrumentId; reason: string } {
-  if (notes.length === 0) {
-    return { instrument: 'grand_piano', reason: '默认音乐会三角钢琴' };
-  }
-
-  let avgMidi = 0;
-  let avgCentroid = 0;
-  let avgAttack = 0;
-  let avgDur = 0;
-  let pentatonicHits = 0;
-
-  const majorTonic = key.mode === 'major' ? key.tonic : (key.tonic + 3) % 12;
-  const pentatonicSet = new Set([0, 2, 4, 7, 9]);
-
-  for (const n of notes) {
-    avgMidi += n.midi;
-    avgCentroid += n.avgCentroidHz;
-    avgAttack += n.attackSharpness;
-    avgDur += n.durationSec;
-    const rel = ((Math.round(n.midi) - majorTonic) % 12 + 12) % 12;
-    if (pentatonicSet.has(rel)) pentatonicHits++;
-  }
-  avgMidi /= notes.length;
-  avgCentroid /= notes.length;
-  avgAttack /= notes.length;
-  avgDur /= notes.length;
-  const pentatonicRatio = pentatonicHits / notes.length;
-
-  if (avgMidi < 48) {
-    return {
-      instrument: avgAttack > 0.55 ? 'electric_bass' : 'cello',
-      reason: avgAttack > 0.55 ? '低音区弹性拨弦主线，推荐电贝斯' : '低音区连贯弓弦特征，推荐大提琴',
-    };
-  }
-  if (pentatonicRatio >= 0.88 && notes.length >= 8) {
-    if (avgAttack > 0.52) {
-      return { instrument: 'guzheng', reason: '五声音阶占比极高且起音清脆，推荐古筝' };
-    }
-    return avgCentroid < 1150
-      ? { instrument: 'xiao', reason: '五声音阶悠远低润管乐，推荐古风洞箫' }
-      : { instrument: 'dizi', reason: '五声音阶明亮连贯旋律，推荐江南竹笛' };
-  }
-  if (avgAttack < 0.34 && avgCentroid > 1550) {
-    return { instrument: 'violin', reason: '起音柔缓且高频泛音丰润，推荐小提琴' };
-  }
-  if (avgAttack < 0.36 && avgCentroid > 1050 && avgDur > 0.42) {
-    return { instrument: 'alto_sax', reason: '中高频饱满连贯乐句，推荐爵士萨克斯' };
-  }
-  if (avgAttack < 0.34 && avgCentroid <= 1050) {
-    return { instrument: 'flute', reason: '音色纯净通透，推荐交响长笛' };
-  }
-  if (percussiveRatio > 0.28 && avgAttack > 0.58) {
-    return avgCentroid < 1350
-      ? { instrument: 'nylon_guitar', reason: '温暖拨弦颗粒感，推荐尼龙古典吉他' }
-      : { instrument: 'acoustic_guitar', reason: '拨弦起音颗粒感明显，推荐原声木吉他' };
-  }
-  return { instrument: 'grand_piano', reason: '宽广音域与均衡瞬态，推荐音乐会三角钢琴' };
+): { instrument: InstrumentId; reason: string; alternatives: InstrumentId[] } {
+  const profile = computeTrackTimbreProfile(notes, key, percussiveRatio);
+  return matchTrackInstrument(profile, 'melody');
 }
 
 /**
@@ -815,12 +907,22 @@ export function buildTranscribedProject(
 
   const detectedKey = estimateKeyFromNotes(cleanedNotes);
 
+  // Ensure every note has full 8-dimensional acoustic timbre measurements from the audio STFT
+  const enrichedNotes = annotateNoteTimbre(cleanedNotes, features);
+  const fullProfile = computeTrackTimbreProfile(enrichedNotes, detectedKey, features.percussiveRatio);
+
   const tracks: Track[] = [];
-  const hints: { trackName: string; instrument: InstrumentId; reason: string }[] = [];
+  const hints: {
+    trackName: string;
+    instrument: InstrumentId;
+    reason: string;
+    alternatives?: InstrumentId[];
+  }[] = [];
 
   if (options.mode === 'piano') {
+    const pianoMatch = matchTrackInstrument(fullProfile, 'piano');
     const pianoNotes = quantizeNotesToBeats(
-      cleanedNotes,
+      enrichedNotes,
       detectedBpm,
       quantizeOriginSec,
       options.quantizeGrid,
@@ -828,8 +930,8 @@ export function buildTranscribedProject(
     );
     tracks.push({
       id: createId('trk'),
-      name: '识别全音域钢琴轨',
-      instrument: 'grand_piano',
+      name: '识别全音域主轨',
+      instrument: pianoMatch.instrument,
       color: '#f59e0b',
       volume: 0.86,
       pan: 0,
@@ -839,12 +941,13 @@ export function buildTranscribedProject(
       notes: pianoNotes,
     });
     hints.push({
-      trackName: '识别全音域钢琴轨',
-      instrument: 'grand_piano',
-      reason: '全音域多声部合一模式',
+      trackName: '识别全音域主轨',
+      instrument: pianoMatch.instrument,
+      reason: pianoMatch.reason,
+      alternatives: pianoMatch.alternatives,
     });
   } else if (options.mode === 'melody') {
-    const monoRaw = extractContinuityMelody(cleanedNotes);
+    const monoRaw = extractContinuityMelody(enrichedNotes);
     const leadGuess = guessLeadInstrument(monoRaw, detectedKey, features.percussiveRatio);
     const melNotes = quantizeNotesToBeats(
       monoRaw,
@@ -869,6 +972,7 @@ export function buildTranscribedProject(
       trackName: '识别主旋律轨',
       instrument: leadGuess.instrument,
       reason: leadGuess.reason,
+      alternatives: leadGuess.alternatives,
     });
   } else {
     // Smart voice-leading multi-track separation: Melody + Harmony + Bass
@@ -877,7 +981,7 @@ export function buildTranscribedProject(
     const bassRaw: RawDetectedNote[] = [];
 
     const clusters: RawDetectedNote[][] = [];
-    for (const n of cleanedNotes) {
+    for (const n of enrichedNotes) {
       const last = clusters[clusters.length - 1];
       if (last && Math.abs(last[0].startSec - n.startSec) <= 0.07) {
         last.push(n);
@@ -887,7 +991,7 @@ export function buildTranscribedProject(
     }
 
     const hasLowAndHigh =
-      cleanedNotes.some((n) => n.midi < 54) && cleanedNotes.some((n) => n.midi >= 64);
+      enrichedNotes.some((n) => n.midi < 54) && enrichedNotes.some((n) => n.midi >= 64);
     let prevMelodyMidi: number | null = null;
 
     for (const cluster of clusters) {
@@ -904,7 +1008,6 @@ export function buildTranscribedProject(
       }
 
       const bottom = cluster[cluster.length - 1];
-      // Choose melody note among top 2 candidates with voice-leading continuity
       let melodyIdx = 0;
       if (cluster.length >= 2 && prevMelodyMidi !== null) {
         const top0 = cluster[0];
@@ -937,7 +1040,8 @@ export function buildTranscribedProject(
       }
     }
 
-    const leadGuess = guessLeadInstrument(melodyRaw, detectedKey, features.percussiveRatio);
+    const leadProfile = computeTrackTimbreProfile(melodyRaw, detectedKey, features.percussiveRatio);
+    const leadGuess = matchTrackInstrument(leadProfile, 'melody');
     const melNotes = quantizeNotesToBeats(
       melodyRaw,
       detectedBpm,
@@ -979,22 +1083,17 @@ export function buildTranscribedProject(
         trackName: '主旋律轨',
         instrument: leadGuess.instrument,
         reason: leadGuess.reason,
+        alternatives: leadGuess.alternatives,
       });
     }
 
     if (harmNotes.length > 0) {
-      const harmInst: InstrumentId =
-        leadGuess.instrument === 'guzheng' || leadGuess.instrument === 'dizi' || leadGuess.instrument === 'xiao'
-          ? 'guzheng'
-          : leadGuess.instrument === 'violin' || leadGuess.instrument === 'flute'
-            ? 'string_ensemble'
-            : leadGuess.instrument === 'acoustic_guitar' || leadGuess.instrument === 'nylon_guitar'
-              ? 'nylon_guitar'
-              : 'electric_piano';
+      const harmProfile = computeTrackTimbreProfile(harmonyRaw, detectedKey, features.percussiveRatio);
+      const harmMatch = matchTrackInstrument(harmProfile, 'harmony', leadGuess.instrument);
       tracks.push({
         id: createId('trk'),
         name: `和声伴奏轨 (${engineTag})`,
-        instrument: harmInst,
+        instrument: harmMatch.instrument,
         color: '#38bdf8',
         volume: 0.72,
         pan: 0.14,
@@ -1005,22 +1104,19 @@ export function buildTranscribedProject(
       });
       hints.push({
         trackName: '和声伴奏轨',
-        instrument: harmInst,
-        reason: '中音区和弦织体与伴奏声部',
+        instrument: harmMatch.instrument,
+        reason: harmMatch.reason,
+        alternatives: harmMatch.alternatives,
       });
     }
 
     if (bassNotes.length > 0) {
-      const bassInst: InstrumentId =
-        leadGuess.instrument === 'violin' || leadGuess.instrument === 'flute'
-          ? 'cello'
-          : leadGuess.instrument === 'alto_sax'
-            ? 'upright_bass'
-            : 'electric_bass';
+      const bassProfile = computeTrackTimbreProfile(bassRaw, detectedKey, features.percussiveRatio);
+      const bassMatch = matchTrackInstrument(bassProfile, 'bass', leadGuess.instrument);
       tracks.push({
         id: createId('trk'),
         name: `低音贝斯轨 (${engineTag})`,
-        instrument: bassInst,
+        instrument: bassMatch.instrument,
         color: '#34d399',
         volume: 0.84,
         pan: 0,
@@ -1031,16 +1127,24 @@ export function buildTranscribedProject(
       });
       hints.push({
         trackName: '低音贝斯轨',
-        instrument: bassInst,
-        reason: '低音区根音骨架 (< G3)',
+        instrument: bassMatch.instrument,
+        reason: bassMatch.reason,
+        alternatives: bassMatch.alternatives,
       });
     }
   }
 
-  // Optional Drum Track Extraction from sharp HPSS percussive spectrogram
+  // Optional Drum Track Extraction from sharp HPSS percussive spectrogram with acoustic kit classification
   if (options.detectDrums) {
     const drumRaw = extractDrumsFromFeatures(features, options.sensitivity);
     if (drumRaw.length >= 4) {
+      const drumMatch = matchDrumKitInstrument({
+        percussiveRatio: features.percussiveRatio,
+        subKickTailRatio: features.subKickTailRatio,
+        midHandDrumRatio: features.midHandDrumRatio,
+        highHatRatio: features.highHatRatio,
+        pentatonicRatio: fullProfile.pentatonicRatio,
+      });
       const drumNotes = quantizeNotesToBeats(
         drumRaw,
         detectedBpm,
@@ -1051,7 +1155,7 @@ export function buildTranscribedProject(
       tracks.push({
         id: createId('trk'),
         name: '打击乐鼓组轨 (HPSS)',
-        instrument: 'drum_kit',
+        instrument: drumMatch.instrument,
         color: '#f97316',
         volume: 0.74,
         pan: 0,
@@ -1062,8 +1166,9 @@ export function buildTranscribedProject(
       });
       hints.push({
         trackName: '打击乐鼓组轨',
-        instrument: 'drum_kit',
-        reason: `检测到明显节奏瞬态 (${Math.round(features.percussiveRatio * 100)}%)`,
+        instrument: drumMatch.instrument,
+        reason: drumMatch.reason,
+        alternatives: drumMatch.alternatives,
       });
     }
   }

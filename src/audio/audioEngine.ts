@@ -429,13 +429,22 @@ class SonoraAudioEngine {
               [36, 0.52],
               [46, 0.64],
             ]
-          : [
-              [36, 0],
-              [42, 0.14],
-              [38, 0.28],
-              [42, 0.42],
-              [49, 0.56],
-            ];
+          : instrument === 'latin_percussion'
+            ? [
+                [36, 0],
+                [42, 0.11],
+                [38, 0.22],
+                [46, 0.33],
+                [48, 0.44],
+                [49, 0.56],
+              ]
+            : [
+                [36, 0],
+                [42, 0.14],
+                [38, 0.28],
+                [42, 0.42],
+                [49, 0.56],
+              ];
       pattern.forEach(([m, dt]) => {
         scheduleInstrumentNote(ctx, this.masterGain!, this.reverbNode, {
           instrument,
@@ -449,15 +458,18 @@ class SonoraAudioEngine {
       return;
     }
 
-    // Lush sustained pads / choir / string ensemble / organs sound best with a rich chord bloom
+    // Lush sustained pads / choir / string ensemble / organs / brass section sound best with a rich chord bloom
     if (
       instrument === 'string_ensemble' ||
       instrument === 'choir_pad' ||
       instrument === 'synth_pad' ||
       instrument === 'synth_warm_pad' ||
-      instrument === 'pipe_organ'
+      instrument === 'glass_pad' ||
+      instrument === 'pipe_organ' ||
+      instrument === 'brass_section' ||
+      instrument === 'synth_brass'
     ) {
-      const chord = instrument === 'choir_pad' ? [60, 64, 67, 72] : [48, 55, 60, 64, 67];
+      const chord = instrument === 'choir_pad' || instrument === 'glass_pad' ? [60, 64, 67, 72] : [48, 55, 60, 64, 67];
       chord.forEach((m, idx) => {
         scheduleInstrumentNote(ctx, this.masterGain!, this.reverbNode, {
           instrument,
@@ -477,18 +489,29 @@ class SonoraAudioEngine {
 
     if (
       instrument === 'electric_bass' ||
+      instrument === 'slap_bass' ||
       instrument === 'upright_bass' ||
       instrument === 'synth_sub_bass' ||
-      instrument === 'synth_acid_bass'
+      instrument === 'synth_reese_bass' ||
+      instrument === 'synth_acid_bass' ||
+      instrument === 'tuba'
     ) {
       demoNotes = [36, 43, 46, 48];
       step = 0.14;
-      noteDur = 0.32;
+      noteDur = 0.34;
     } else if (instrument === 'timpani') {
       demoNotes = [43, 43, 48, 55];
       step = 0.18;
       noteDur = 0.65;
-    } else if (instrument === 'cello' || instrument === 'matouqin' || instrument === 'french_horn') {
+    } else if (
+      instrument === 'cello' ||
+      instrument === 'matouqin' ||
+      instrument === 'french_horn' ||
+      instrument === 'trombone' ||
+      instrument === 'bassoon' ||
+      instrument === 'zhongruan' ||
+      instrument === 'lead_vocal_tenor'
+    ) {
       demoNotes = [48, 55, 57, 60];
       step = 0.15;
       noteDur = 0.65;
@@ -501,6 +524,9 @@ class SonoraAudioEngine {
       instrument === 'guqin' ||
       instrument === 'dizi' ||
       instrument === 'xiao' ||
+      instrument === 'shakuhachi' ||
+      instrument === 'hulusi' ||
+      instrument === 'bawu' ||
       instrument === 'pipa' ||
       instrument === 'yangqin' ||
       instrument === 'erhu' ||
@@ -510,7 +536,15 @@ class SonoraAudioEngine {
     ) {
       demoNotes = instrument === 'guqin' ? [50, 55, 57, 62] : [62, 66, 69, 74];
       step = instrument === 'guqin' ? 0.18 : 0.11;
-    } else if (instrument === 'ukulele' || instrument === 'kalimba' || instrument === 'music_box') {
+    } else if (
+      instrument === 'ukulele' ||
+      instrument === 'kalimba' ||
+      instrument === 'music_box' ||
+      instrument === 'celesta' ||
+      instrument === 'xylophone' ||
+      instrument === 'mandolin' ||
+      instrument === 'steel_drums'
+    ) {
       demoNotes = [67, 72, 76, 79];
       step = 0.1;
     } else if (instrument === 'chiptune_lead') {

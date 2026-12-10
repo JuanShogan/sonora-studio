@@ -30,6 +30,7 @@ export interface NeuralInferenceCache {
   fileName: string;
   frames: Float32Array[]; // nFrames x 88
   onsets: Float32Array[]; // nFrames x 88
+  contourCents?: Int8Array[]; // nFrames x 88 compact sub-semitone pitch deviation (-50..+50 cents)
   features: SharedAudioFeatures;
 }
 
@@ -277,7 +278,33 @@ export function decodeNeuralCache(
     energyTolerance: 9,
   });
 
-  const enriched = annotateNoteTimbre(decoded, cache.features);
+  // Measure per-note vibrato/pitch-bend depth from Basic Pitch's compact neural contour map!
+  const withVibrato = cache.contourCents
+    ? decoded.map((n) => {
+        const b = n.midi - BP_MIDI_OFFSET;
+        if (b < 0 || b >= BP_NUM_PITCHES) return n;
+        const f0 = Math.max(0, Math.floor(n.startSec * BP_ANNOTATIONS_FPS));
+        const f1 = Math.min(
+          cache.contourCents!.length - 1,
+          Math.ceil((n.startSec + n.durationSec) * BP_ANNOTATIONS_FPS)
+        );
+        if (f1 - f0 < 4) return n;
+        let sum = 0;
+        let sumSq = 0;
+        let cnt = 0;
+        for (let t = f0; t <= f1; t++) {
+          const c = cache.contourCents![t][b];
+          sum += c;
+          sumSq += c * c;
+          cnt++;
+        }
+        const mean = sum / Math.max(1, cnt);
+        const std = Math.sqrt(Math.max(0, sumSq / Math.max(1, cnt) - mean * mean));
+        return { ...n, vibratoCents: Math.min(45, std * 1.45) };
+      })
+    : decoded;
+
+  const enriched = annotateNoteTimbre(withVibrato, cache.features);
   return buildTranscribedProject(enriched, cache.features, cache.fileName, options, {
     engineUsed: 'neural',
   });
@@ -384,6 +411,7 @@ export async function transcribeWithNeuralModel(
 
   const allFrames: Float32Array[] = [];
   const allOnsets: Float32Array[] = [];
+  const allContourCents: Int8Array[] = [];
   let calculatedFrames = 0;
 
   try {
@@ -398,6 +426,7 @@ export async function transcribeWithNeuralModel(
       const [fRaw, oRaw, cRaw] = await bp.evaluateSingleFrame(reshapedInput, i);
       let uFrames = bp.unwrapOutput(fRaw);
       let uOnsets = bp.unwrapOutput(oRaw);
+      let uContours = bp.unwrapOutput(cRaw);
       // Dispose raw tensors immediately to prevent WebGL memory leaks
       fRaw.dispose();
       oRaw.dispose();
@@ -407,6 +436,7 @@ export async function transcribeWithNeuralModel(
       if (calculatedFrames >= nOutputFramesOriginal) {
         uFrames.dispose();
         uOnsets.dispose();
+        uContours.dispose();
         continue;
       }
 
@@ -414,20 +444,41 @@ export async function transcribeWithNeuralModel(
         const keep = nOutputFramesOriginal - calculatedFrames;
         const trimmedF = uFrames.slice([0, 0], [keep, -1]);
         const trimmedO = uOnsets.slice([0, 0], [keep, -1]);
+        const trimmedC = uContours.slice([0, 0], [keep, -1]);
         uFrames.dispose();
         uOnsets.dispose();
+        uContours.dispose();
         uFrames = trimmedF;
         uOnsets = trimmedO;
+        uContours = trimmedC;
       }
 
       const fArr = await uFrames.array();
       const oArr = await uOnsets.array();
+      const cArr = await uContours.array();
       uFrames.dispose();
       uOnsets.dispose();
+      uContours.dispose();
 
       for (let r = 0; r < fArr.length; r++) {
         allFrames.push(Float32Array.from(fArr[r]));
         allOnsets.push(Float32Array.from(oArr[r]));
+        // Compress 264 contour bins (3 bins/semitone) into 88 signed cent offsets (-33..+33 cents)
+        const cRow = cArr[r];
+        const compact = new Int8Array(BP_NUM_PITCHES);
+        if (cRow && cRow.length >= BP_NUM_PITCHES * 3) {
+          for (let b = 0; b < BP_NUM_PITCHES; b++) {
+            const c0 = cRow[b * 3] ?? 0;
+            const c1 = cRow[b * 3 + 1] ?? 0;
+            const c2 = cRow[b * 3 + 2] ?? 0;
+            const sum = c0 + c1 + c2;
+            if (sum > 0.05) {
+              // Weighted centroid within the 3 sub-semitone bins -> -33..+33 cents
+              compact[b] = Math.round(((c2 - c0) / sum) * 33);
+            }
+          }
+        }
+        allContourCents.push(compact);
       }
       calculatedFrames += fArr.length;
 
@@ -440,12 +491,13 @@ export async function transcribeWithNeuralModel(
     reshapedInput.dispose();
   }
 
-  onProgress?.({ stage: 'decode', progress: 92, detail: '正在解码多声部音符、检测调性与智能分轨...' });
+  onProgress?.({ stage: 'decode', progress: 92, detail: '正在解码多声部音符、分析原音频音色特征与智能分轨...' });
 
   const cache: NeuralInferenceCache = {
     fileName,
     frames: allFrames,
     onsets: allOnsets,
+    contourCents: allContourCents,
     features,
   };
 

@@ -1,4 +1,4 @@
-export type PercussionInstrumentId = 'drum_kit' | 'tanggu' | 'drum_808';
+export type PercussionInstrumentId = 'drum_kit' | 'tanggu' | 'drum_808' | 'latin_percussion';
 
 export function triggerPercussionVoice(
   ctx: BaseAudioContext,
@@ -10,6 +10,164 @@ export function triggerPercussionVoice(
   noiseBuf: AudioBuffer
 ): void {
   const vel = Math.max(0.1, Math.min(1, velocity));
+
+  // ===== Latin Percussion Kit (Conga, Bongo, Shaker, Claves, Cowbell, Agogo) =====
+  if (instrument === 'latin_percussion') {
+    if (midi <= 36) {
+      // Low Conga
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(205, t);
+      osc.frequency.exponentialRampToValueAtTime(132, t + 0.085);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(vel * 0.85, t + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(t);
+      osc.stop(t + 0.31);
+
+      const palm = ctx.createBufferSource();
+      palm.buffer = noiseBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 680;
+      bp.Q.value = 1.6;
+      const pg = ctx.createGain();
+      pg.gain.setValueAtTime(vel * 0.28, t);
+      pg.gain.exponentialRampToValueAtTime(0.001, t + 0.025);
+      palm.connect(bp);
+      bp.connect(pg);
+      pg.connect(out);
+      palm.start(t);
+      palm.stop(t + 0.03);
+      return;
+    }
+
+    if (midi === 37 || midi === 38 || midi === 39 || midi === 40) {
+      // High Conga Open / Slap
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(340, t);
+      osc.frequency.exponentialRampToValueAtTime(225, t + 0.065);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(vel * 0.72, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(t);
+      osc.stop(t + 0.22);
+
+      const slap = ctx.createBufferSource();
+      slap.buffer = noiseBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1850;
+      bp.Q.value = 2.0;
+      const sg = ctx.createGain();
+      sg.gain.setValueAtTime(vel * 0.42, t);
+      sg.gain.exponentialRampToValueAtTime(0.001, t + 0.032);
+      slap.connect(bp);
+      bp.connect(sg);
+      sg.connect(out);
+      slap.start(t);
+      slap.stop(t + 0.04);
+      return;
+    }
+
+    if (midi === 42 || midi === 44) {
+      // Crisp Latin Shaker
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 6800;
+      bp.Q.value = 1.4;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(vel * 0.36, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(out);
+      src.start(t);
+      src.stop(t + 0.095);
+      return;
+    }
+
+    if (midi === 46) {
+      // Hollow Rosewood Claves
+      [2460, 2515].forEach((f, idx) => {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = f;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(vel * (idx === 0 ? 0.48 : 0.28), t);
+        g.gain.exponentialRampToValueAtTime(0.0008, t + 0.048);
+        osc.connect(g);
+        g.connect(out);
+        osc.start(t);
+        osc.stop(t + 0.06);
+      });
+      return;
+    }
+
+    if (midi === 41 || midi === 43 || midi === 45 || midi === 47 || midi === 48 || midi === 50) {
+      // Low & High Bongos
+      const isHi = midi >= 47;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(isHi ? 445 : 300, t);
+      osc.frequency.exponentialRampToValueAtTime(isHi ? 345 : 215, t + 0.055);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(vel * 0.74, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + (isHi ? 0.14 : 0.19));
+      osc.connect(g);
+      g.connect(out);
+      osc.start(t);
+      osc.stop(t + 0.22);
+      return;
+    }
+
+    if (midi === 56) {
+      // Latin Cha-Cha Cowbell
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1120;
+      bp.Q.value = 2.6;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(vel * 0.56, t);
+      env.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      bp.connect(env);
+      env.connect(out);
+      [560, 845].forEach((f) => {
+        const o = ctx.createOscillator();
+        o.type = 'square';
+        o.frequency.value = f;
+        o.connect(bp);
+        o.start(t);
+        o.stop(t + 0.26);
+      });
+      return;
+    }
+
+    // Agogo Bell (49 / 51)
+    const baseF = midi === 51 ? 1140 : 1480;
+    [1, 1.48, 2.32].forEach((r, idx) => {
+      const o = ctx.createOscillator();
+      o.type = idx === 0 ? 'triangle' : 'sine';
+      o.frequency.value = baseF * r;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(vel * (0.38 / (idx + 1)), t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + (idx === 0 ? 0.42 : 0.18));
+      o.connect(g);
+      g.connect(out);
+      o.start(t);
+      o.stop(t + 0.45);
+    });
+    return;
+  }
 
   // ===== TR-808 Classic Electronic Drum Machine =====
   if (instrument === 'drum_808') {

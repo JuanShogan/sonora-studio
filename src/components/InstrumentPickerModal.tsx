@@ -67,7 +67,7 @@ export const InstrumentPickerModal: React.FC<InstrumentPickerModalProps> = ({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="搜索乐器：萨克斯 / 古琴 / 808 / 弦乐..."
+                placeholder={`搜索 ${INSTRUMENTS.length} 种乐器：人声 / 萨克斯 / 毡布钢琴 / 尺八 / 拉丁 / 808...`}
                 className="h-8 w-56 rounded-full border border-[#e5e5e5] bg-[#fafafa] pr-3 pl-8 text-xs text-black outline-none transition focus:border-black focus:bg-white sm:w-64"
               />
             </div>

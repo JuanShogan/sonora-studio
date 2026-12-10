@@ -5,6 +5,7 @@ import {
   DRUM_808_PADS,
   INSTRUMENTS,
   INSTRUMENT_MAP,
+  LATIN_PERCUSSION_PADS,
   mapGmProgramToInstrument,
 } from '../data/instruments';
 import { TAB_INSTRUMENTS, tuningForInstrument } from '../utils/tabMapping';
@@ -13,15 +14,50 @@ const EXPANDED_INSTRUMENTS: InstrumentId[] = [
   'synth_supersaw',
   'synth_fm_bell',
   'synth_sub_bass',
+  'synth_reese_bass',
   'synth_warm_pad',
+  'glass_pad',
   'synth_pluck',
+  'synth_brass',
   'synth_acid_bass',
   'chiptune_lead',
   'choir_pad',
+  'lead_vocal_soprano',
+  'lead_vocal_tenor',
+  'lofi_keys',
   'drum_808',
+  'latin_percussion',
   'guqin',
+  'zhongruan',
+  'shakuhachi',
+  'hulusi',
+  'bawu',
+  'pan_flute',
+  'ocarina',
+  'sitar',
+  'steel_drums',
   'marimba',
+  'xylophone',
+  'felt_piano',
+  'celesta',
+  'viola',
+  'pizzicato_strings',
+  'bassoon',
+  'trombone',
+  'tuba',
+  'brass_section',
+  'tubular_bells',
+  'wurlitzer_ep',
+  'clavinet',
+  'twelve_string_guitar',
+  'jazz_guitar',
+  'metal_guitar',
+  'banjo',
+  'mandolin',
+  'slap_bass',
+  'harmonica',
   'alto_sax',
+  'tenor_sax',
   'hammond_organ',
   'accordion',
   'nylon_guitar',
@@ -48,7 +84,7 @@ const EXPANDED_INSTRUMENTS: InstrumentId[] = [
 
 describe('Instrument catalog integrity', () => {
   it('exposes every instrument through the lookup map', () => {
-    expect(INSTRUMENTS.length).toBeGreaterThanOrEqual(50);
+    expect(INSTRUMENTS.length).toBeGreaterThanOrEqual(88);
     expect(Object.keys(INSTRUMENT_MAP)).toHaveLength(INSTRUMENTS.length);
     for (const inst of INSTRUMENTS) {
       expect(INSTRUMENT_MAP[inst.id].name).toBe(inst.name);
@@ -99,15 +135,26 @@ describe('Instrument catalog integrity', () => {
     }
     expect(INSTRUMENT_MAP.synth_sub_bass.defaultClef).toBe('bass');
     expect(INSTRUMENT_MAP.synth_fm_bell.category).toBe('electronic');
+    expect(INSTRUMENT_MAP.lead_vocal_soprano.category).toBe('electronic');
     expect(INSTRUMENT_MAP.drum_808.isPercussion).toBe(true);
+    expect(INSTRUMENT_MAP.latin_percussion.isPercussion).toBe(true);
     expect(DRUM_808_PADS).toHaveLength(8);
+    expect(LATIN_PERCUSSION_PADS).toHaveLength(8);
     expect(INSTRUMENT_MAP.guqin.category).toBe('folk');
     expect(INSTRUMENT_MAP.marimba.category).toBe('classical');
     expect(INSTRUMENT_MAP.alto_sax.category).toBe('modern');
     expect(mapGmProgramToInstrument(65)).toBe('alto_sax');
+    expect(mapGmProgramToInstrument(53)).toBe('lead_vocal_soprano');
+    expect(mapGmProgramToInstrument(22)).toBe('harmonica');
+    expect(mapGmProgramToInstrument(36)).toBe('slap_bass');
     expect(mapGmProgramToInstrument(56)).toBe('trumpet');
+    expect(mapGmProgramToInstrument(61)).toBe('brass_section');
+    expect(mapGmProgramToInstrument(104)).toBe('sitar');
     expect(mapGmProgramToInstrument(111)).toBe('suona');
     expect(TAB_INSTRUMENTS).toContain('ukulele');
+    expect(TAB_INSTRUMENTS).toContain('mandolin');
+    expect(TAB_INSTRUMENTS).toContain('zhongruan');
     expect(tuningForInstrument('ukulele').strings).toEqual([67, 60, 64, 69]);
+    expect(tuningForInstrument('zhongruan').strings).toEqual([43, 50, 55, 62]);
   });
 });

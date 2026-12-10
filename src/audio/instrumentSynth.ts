@@ -108,55 +108,90 @@ export interface LiveNoteHandle {
 
 const REVERB_MAP: Record<InstrumentId, number> = {
   grand_piano: 0.26,
+  felt_piano: 0.34,
   harpsichord: 0.24,
+  celesta: 0.42,
   pipe_organ: 0.52,
   violin: 0.36,
+  viola: 0.34,
   cello: 0.32,
   string_ensemble: 0.44,
+  pizzicato_strings: 0.32,
   flute: 0.34,
   clarinet: 0.28,
   oboe: 0.32,
+  bassoon: 0.28,
   trumpet: 0.3,
   french_horn: 0.38,
+  trombone: 0.32,
+  tuba: 0.24,
+  brass_section: 0.36,
   harp: 0.38,
   marimba: 0.22,
+  xylophone: 0.24,
   vibraphone: 0.38,
   music_box: 0.42,
+  tubular_bells: 0.54,
   timpani: 0.34,
   electric_piano: 0.24,
+  wurlitzer_ep: 0.22,
+  clavinet: 0.16,
   acoustic_guitar: 0.22,
+  twelve_string_guitar: 0.28,
   nylon_guitar: 0.26,
   electric_guitar: 0.2,
+  jazz_guitar: 0.24,
   overdrive_guitar: 0.22,
+  metal_guitar: 0.18,
   ukulele: 0.2,
+  banjo: 0.18,
+  mandolin: 0.24,
   electric_bass: 0.06,
+  slap_bass: 0.08,
   upright_bass: 0.12,
+  harmonica: 0.28,
   alto_sax: 0.3,
+  tenor_sax: 0.32,
   hammond_organ: 0.24,
   accordion: 0.26,
   drum_kit: 0.14,
   guzheng: 0.36,
   guqin: 0.38,
   pipa: 0.24,
+  zhongruan: 0.26,
   yangqin: 0.3,
   dizi: 0.35,
   xiao: 0.44,
+  shakuhachi: 0.44,
+  hulusi: 0.36,
+  bawu: 0.34,
   suona: 0.28,
   sheng: 0.34,
   erhu: 0.36,
   matouqin: 0.38,
+  pan_flute: 0.44,
+  ocarina: 0.4,
+  sitar: 0.38,
   bianzhong: 0.46,
   tanggu: 0.26,
   kalimba: 0.36,
   handpan: 0.46,
+  steel_drums: 0.26,
+  latin_percussion: 0.18,
+  lead_vocal_soprano: 0.38,
+  lead_vocal_tenor: 0.34,
+  choir_pad: 0.56,
+  lofi_keys: 0.3,
   synth_lead: 0.22,
   synth_supersaw: 0.22,
   synth_pluck: 0.28,
+  synth_brass: 0.28,
   synth_pad: 0.44,
   synth_warm_pad: 0.5,
-  choir_pad: 0.56,
+  glass_pad: 0.56,
   synth_fm_bell: 0.42,
   synth_sub_bass: 0.05,
+  synth_reese_bass: 0.1,
   synth_acid_bass: 0.12,
   chiptune_lead: 0.14,
   drum_808: 0.12,
@@ -209,7 +244,11 @@ export function scheduleInstrumentNote(
 
   // Subtle stereo width for keyboard instruments based on pitch
   const effectivePan =
-    instrument === 'grand_piano' || instrument === 'harpsichord' || instrument === 'marimba'
+    instrument === 'grand_piano' ||
+    instrument === 'felt_piano' ||
+    instrument === 'harpsichord' ||
+    instrument === 'marimba' ||
+    instrument === 'celesta'
       ? Math.max(-1, Math.min(1, pan + ((midi - 60) / 48) * 0.28))
       : pan;
 
@@ -222,8 +261,13 @@ export function scheduleInstrumentNote(
     REVERB_MAP[instrument] ?? 0.25
   );
 
-  // Percussion drum kits (Acoustic, Tanggu, TR-808)
-  if (instrument === 'drum_kit' || instrument === 'tanggu' || instrument === 'drum_808') {
+  // Percussion drum kits (Acoustic, Tanggu, TR-808, Latin)
+  if (
+    instrument === 'drum_kit' ||
+    instrument === 'tanggu' ||
+    instrument === 'drum_808' ||
+    instrument === 'latin_percussion'
+  ) {
     triggerPercussionVoice(ctx, instrument, midi, t, vel, trackOut, getNoiseBuffer(ctx));
     return { stop: () => {} };
   }
@@ -329,20 +373,86 @@ export function scheduleInstrumentNote(
       break;
     }
 
-    case 'electric_piano': {
-      const release = 0.35;
+    case 'felt_piano': {
+      // Intimate damped felt piano: warm lowpass ceiling, mellow triangle+sine, soft felt thump
+      const release = 0.56;
+      const tailEnd = t + Math.min(3.5, dur + release);
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(Math.min(3400, freq * (2.2 + vel * 2.4)), t);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(280, freq * 1.35), t + Math.min(1.2, dur + 0.35));
+      filter.Q.value = 0.6;
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.52, t + 0.015);
+      env.gain.exponentialRampToValueAtTime(vel * 0.22, t + Math.min(0.65, dur * 0.75 + 0.15));
+      env.gain.setTargetAtTime(0.0001, t + dur, 0.2);
+
+      filter.connect(env);
+      env.connect(trackOut);
+
+      const o1 = ctx.createOscillator();
+      o1.type = 'triangle';
+      o1.frequency.setValueAtTime(freq, t);
+      const o2 = ctx.createOscillator();
+      o2.type = 'sine';
+      o2.frequency.setValueAtTime(freq * 1.001, t);
+      const o3 = ctx.createOscillator();
+      o3.type = 'sine';
+      o3.frequency.setValueAtTime(freq * 2.001, t);
+      const g3 = ctx.createGain();
+      g3.gain.value = 0.14;
+
+      o1.connect(filter);
+      o2.connect(filter);
+      o3.connect(g3);
+      g3.connect(filter);
+
+      // Soft wool felt hammer thump
+      const felt = ctx.createBufferSource();
+      felt.buffer = getNoiseBuffer(ctx);
+      const flp = ctx.createBiquadFilter();
+      flp.type = 'lowpass';
+      flp.frequency.value = 460;
+      const fg = ctx.createGain();
+      fg.gain.setValueAtTime(vel * 0.16, t);
+      fg.gain.exponentialRampToValueAtTime(0.0001, t + 0.032);
+      felt.connect(flp);
+      flp.connect(fg);
+      fg.connect(trackOut);
+
+      o1.start(t);
+      o2.start(t);
+      o3.start(t);
+      felt.start(t);
+      o1.stop(tailEnd);
+      o2.stop(tailEnd);
+      o3.stop(tailEnd);
+      felt.stop(t + 0.04);
+      registerStop(env.gain, [o1, o2, o3], release);
+      break;
+    }
+
+    case 'electric_piano':
+    case 'wurlitzer_ep':
+    case 'lofi_keys': {
+      const isWurli = instrument === 'wurlitzer_ep';
+      const isLofi = instrument === 'lofi_keys';
+      const release = isWurli ? 0.28 : isLofi ? 0.42 : 0.35;
       const tailEnd = t + Math.min(2.8, dur + release);
 
       const carrier = ctx.createOscillator();
-      carrier.type = 'sine';
+      carrier.type = isLofi ? 'triangle' : 'sine';
       carrier.frequency.setValueAtTime(freq, t);
 
       const mod = ctx.createOscillator();
       mod.type = 'sine';
-      mod.frequency.setValueAtTime(freq * 7, t);
+      mod.frequency.setValueAtTime(freq * (isWurli ? 3 : isLofi ? 4 : 7), t);
       const modGain = ctx.createGain();
-      modGain.gain.setValueAtTime(freq * 1.45 * vel, t);
-      modGain.gain.exponentialRampToValueAtTime(0.5, t + 0.16);
+      modGain.gain.setValueAtTime(freq * (isWurli ? 1.85 : isLofi ? 0.65 : 1.45) * vel, t);
+      modGain.gain.exponentialRampToValueAtTime(0.5, t + (isWurli ? 0.12 : 0.16));
       mod.connect(modGain);
       modGain.connect(carrier.frequency);
 
@@ -350,148 +460,217 @@ export function scheduleInstrumentNote(
       warmth.type = 'triangle';
       warmth.frequency.setValueAtTime(freq * 2, t);
       const wGain = ctx.createGain();
-      wGain.gain.setValueAtTime(0.16 * vel, t);
+      wGain.gain.setValueAtTime((isWurli ? 0.24 : isLofi ? 0.1 : 0.16) * vel, t);
       wGain.gain.exponentialRampToValueAtTime(0.01, t + 0.35);
 
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(vel * 0.52, t + 0.009);
+      env.gain.linearRampToValueAtTime(vel * (isWurli ? 0.46 : 0.52), t + (isLofi ? 0.016 : 0.009));
       env.gain.exponentialRampToValueAtTime(vel * 0.26, t + Math.min(0.6, dur + 0.1));
       env.gain.setTargetAtTime(0.0001, t + dur, 0.12);
 
-      const tremGain = ctx.createGain();
-      tremGain.gain.value = 0.92;
-      const lfo = ctx.createOscillator();
-      lfo.frequency.value = 4.2;
-      const lfoDepth = ctx.createGain();
-      lfoDepth.gain.value = 0.08;
-      lfo.connect(lfoDepth);
-      lfoDepth.connect(tremGain.gain);
+      const nodesToStop: AudioScheduledSourceNode[] = [carrier, mod, warmth];
 
-      carrier.connect(env);
-      warmth.connect(wGain);
-      wGain.connect(env);
-      env.connect(tremGain);
-      tremGain.connect(trackOut);
+      if (isLofi) {
+        // Subtle vintage tape wow/flutter pitch drift + warm tape filter
+        const wow = ctx.createOscillator();
+        wow.frequency.value = 0.85;
+        const wowG = ctx.createGain();
+        wowG.gain.value = 11;
+        wow.connect(wowG);
+        wowG.connect(carrier.detune);
+        wowG.connect(warmth.detune);
+        wow.start(t);
+        wow.stop(tailEnd);
+        nodesToStop.push(wow);
+
+        const tapeLp = ctx.createBiquadFilter();
+        tapeLp.type = 'lowpass';
+        tapeLp.frequency.value = 2150;
+        tapeLp.Q.value = 1.1;
+        carrier.connect(env);
+        warmth.connect(wGain);
+        wGain.connect(env);
+        env.connect(tapeLp);
+        tapeLp.connect(trackOut);
+      } else {
+        const tremGain = ctx.createGain();
+        tremGain.gain.value = isWurli ? 0.88 : 0.92;
+        const lfo = ctx.createOscillator();
+        lfo.frequency.value = isWurli ? 5.6 : 4.2;
+        const lfoDepth = ctx.createGain();
+        lfoDepth.gain.value = isWurli ? 0.12 : 0.08;
+        lfo.connect(lfoDepth);
+        lfoDepth.connect(tremGain.gain);
+        lfo.start(t);
+        lfo.stop(tailEnd);
+        nodesToStop.push(lfo);
+
+        carrier.connect(env);
+        warmth.connect(wGain);
+        wGain.connect(env);
+        if (isWurli) {
+          const drive = ctx.createWaveShaper();
+          drive.curve = getSoftDriveCurve(3.8);
+          const mid = ctx.createBiquadFilter();
+          mid.type = 'peaking';
+          mid.frequency.value = 980;
+          mid.gain.value = 4.2;
+          env.connect(drive);
+          drive.connect(mid);
+          mid.connect(tremGain);
+        } else {
+          env.connect(tremGain);
+        }
+        tremGain.connect(trackOut);
+      }
 
       carrier.start(t);
       mod.start(t);
       warmth.start(t);
-      lfo.start(t);
       carrier.stop(tailEnd);
       mod.stop(tailEnd);
       warmth.stop(tailEnd);
-      lfo.stop(tailEnd);
-      registerStop(env.gain, [carrier, mod, warmth, lfo], release);
+      registerStop(env.gain, nodesToStop, release);
       break;
     }
 
     // ===== Physically Modeled Plucked & Struck Strings (Karplus-Strong Family) =====
     case 'acoustic_guitar':
+    case 'twelve_string_guitar':
     case 'nylon_guitar':
     case 'electric_guitar':
+    case 'jazz_guitar':
     case 'overdrive_guitar':
+    case 'metal_guitar':
     case 'ukulele':
+    case 'banjo':
+    case 'mandolin':
+    case 'clavinet':
+    case 'pizzicato_strings':
     case 'harp':
     case 'harpsichord':
     case 'guzheng':
     case 'guqin':
     case 'pipa':
-    case 'yangqin': {
+    case 'zhongruan':
+    case 'yangqin':
+    case 'sitar': {
       const isGuzheng = instrument === 'guzheng';
       const isGuqin = instrument === 'guqin';
       const isPipa = instrument === 'pipa';
+      const isZhongruan = instrument === 'zhongruan';
       const isYangqin = instrument === 'yangqin';
+      const isSitar = instrument === 'sitar';
       const isElectric = instrument === 'electric_guitar';
+      const isJazzGtr = instrument === 'jazz_guitar';
       const isOverdrive = instrument === 'overdrive_guitar';
+      const isMetal = instrument === 'metal_guitar';
+      const isTwelve = instrument === 'twelve_string_guitar';
       const isNylon = instrument === 'nylon_guitar';
       const isUkulele = instrument === 'ukulele';
+      const isBanjo = instrument === 'banjo';
+      const isMandolin = instrument === 'mandolin';
+      const isClavinet = instrument === 'clavinet';
+      const isPizz = instrument === 'pizzicato_strings';
       const isHarp = instrument === 'harp';
       const isHarpsichord = instrument === 'harpsichord';
 
-      const pluckDur = isPipa || isUkulele
-        ? Math.min(1.45, dur + 0.55)
-        : isGuzheng || isHarp || isGuqin
-          ? Math.min(3.5, dur + 1.6)
-          : isOverdrive
-            ? Math.min(3.2, dur + 1.2)
-            : Math.min(2.4, dur + 0.85);
+      const pluckDur = isPipa || isUkulele || isBanjo || isPizz || isClavinet
+        ? Math.min(1.2, dur + 0.42)
+        : isGuzheng || isHarp || isGuqin || isSitar
+          ? Math.min(3.5, dur + 1.65)
+          : isOverdrive || isMetal
+            ? Math.min(3.3, dur + 1.3)
+            : Math.min(2.5, dur + 0.9);
 
       const brightness = isHarpsichord
         ? 0.94
-        : isYangqin
-          ? 0.91
-          : isOverdrive
+        : isYangqin || isSitar || isMandolin
+          ? 0.92
+          : isOverdrive || isMetal || isClavinet
             ? 0.9
-            : isElectric
-              ? 0.85
-              : isGuzheng
-                ? 0.84
-                : isPipa
-                  ? 0.78
-                  : isUkulele
-                    ? 0.76
-                    : isHarp
-                      ? 0.62
-                      : isNylon
-                        ? 0.52
-                        : isGuqin
-                          ? 0.46
-                          : 0.72;
+            : isBanjo
+              ? 0.88
+              : isElectric || isTwelve
+                ? 0.85
+                : isGuzheng
+                  ? 0.84
+                  : isPipa
+                    ? 0.78
+                    : isUkulele
+                      ? 0.76
+                      : isHarp
+                        ? 0.62
+                        : isZhongruan
+                          ? 0.56
+                          : isNylon
+                            ? 0.52
+                            : isGuqin || isJazzGtr || isPizz
+                              ? 0.45
+                              : 0.72;
 
-      const decay = isPipa || isUkulele
-        ? 0.9915
-        : isHarpsichord
-          ? 0.9942
-          : isYangqin
-            ? 0.9952
-            : isGuzheng || isHarp || isGuqin
-              ? 0.9978
-              : isOverdrive
-                ? 0.9976
-                : isElectric
-                  ? 0.9965
-                  : isNylon
-                    ? 0.995
-                    : 0.9958;
+      const decay = isBanjo || isPizz
+        ? 0.9885
+        : isPipa || isUkulele || isMandolin || isClavinet
+          ? 0.9918
+          : isHarpsichord
+            ? 0.9942
+            : isYangqin || isZhongruan
+              ? 0.9955
+              : isGuzheng || isHarp || isGuqin || isSitar
+                ? 0.9978
+                : isOverdrive || isMetal
+                  ? 0.9978
+                  : isElectric || isTwelve
+                    ? 0.9966
+                    : isNylon || isJazzGtr
+                      ? 0.995
+                      : 0.9958;
 
       const pickPosition = isHarpsichord
         ? 0.09
-        : isYangqin
-          ? 0.12
-          : isPipa
-            ? 0.14
-            : isGuzheng
-              ? 0.21
-              : isElectric || isOverdrive
-                ? 0.24
-                : isUkulele
-                  ? 0.28
-                  : isGuqin
-                    ? 0.38
-                    : isNylon
-                      ? 0.36
-                      : isHarp
-                        ? 0.42
-                        : 0.3;
+        : isSitar
+          ? 0.11
+          : isYangqin
+            ? 0.12
+            : isPipa || isClavinet
+              ? 0.14
+              : isBanjo || isMandolin
+                ? 0.16
+                : isGuzheng
+                  ? 0.21
+                  : isElectric || isOverdrive || isMetal
+                    ? 0.24
+                    : isUkulele || isTwelve
+                      ? 0.28
+                      : isZhongruan || isPizz
+                        ? 0.34
+                        : isGuqin || isNylon
+                          ? 0.37
+                          : isJazzGtr || isHarp
+                            ? 0.43
+                            : 0.3;
 
-      const attackCrispness = isHarpsichord || isYangqin
+      const attackCrispness = isHarpsichord || isYangqin || isClavinet
         ? 0.96
-        : isPipa
-          ? 0.95
-          : isOverdrive
+        : isPipa || isBanjo || isMandolin
+          ? 0.94
+          : isOverdrive || isMetal || isSitar
             ? 0.88
-            : isGuzheng
+            : isGuzheng || isTwelve
               ? 0.86
               : isUkulele
                 ? 0.72
-                : isNylon
-                  ? 0.45
-                  : isGuqin
-                    ? 0.42
-                    : isHarp
-                      ? 0.48
-                      : 0.75;
+                : isZhongruan
+                  ? 0.62
+                  : isNylon || isJazzGtr || isPizz
+                    ? 0.44
+                    : isGuqin
+                      ? 0.42
+                      : isHarp
+                        ? 0.48
+                        : 0.75;
 
       const buf = renderKarplusStrongBuffer(ctx, {
         freq,
@@ -505,6 +684,36 @@ export function scheduleInstrumentNote(
 
       const src = ctx.createBufferSource();
       src.buffer = buf;
+      const stopNodes: AudioScheduledSourceNode[] = [src];
+      const stringBus = ctx.createGain();
+      src.connect(stringBus);
+
+      // Sympathetic double course for 12-string guitar, mandolin, pizzicato ensemble
+      if (isTwelve || isMandolin || isPizz) {
+        const pairFreq = isTwelve && midi < 60 ? freq * 2 : freq;
+        const pairBuf =
+          pairFreq === freq
+            ? buf
+            : renderKarplusStrongBuffer(ctx, {
+                freq: pairFreq,
+                durationSec: pluckDur,
+                sampleRate: ctx.sampleRate,
+                brightness: 0.88,
+                decay: 0.996,
+                pickPosition: 0.22,
+                attackCrispness: 0.82,
+              });
+        const src2 = ctx.createBufferSource();
+        src2.buffer = pairBuf;
+        src2.detune.setValueAtTime(isTwelve ? 7 : isMandolin ? 5 : 9, t);
+        const pGain = ctx.createGain();
+        pGain.gain.value = isTwelve ? 0.52 : 0.46;
+        src2.connect(pGain);
+        pGain.connect(stringBus);
+        src2.start(t + (isTwelve ? 0.008 : 0.004));
+        src2.stop(t + pluckDur + 0.06);
+        stopNodes.push(src2);
+      }
 
       // Guzheng gentle 吟揉 shimmer on longer notes
       if (isGuzheng && dur >= 0.45) {
@@ -519,16 +728,16 @@ export function scheduleInstrumentNote(
         vib.stop(t + pluckDur);
       }
 
-      // Guqin subtle meditative 吟猱 slide + slow vibrato
-      if (isGuqin) {
-        src.detune.setValueAtTime(-32, t);
-        src.detune.exponentialRampToValueAtTime(0.1, t + 0.11);
+      // Guqin / Sitar expressive slide
+      if (isGuqin || isSitar) {
+        src.detune.setValueAtTime(isSitar ? -58 : -32, t);
+        src.detune.exponentialRampToValueAtTime(0.1, t + (isSitar ? 0.15 : 0.11));
         if (dur >= 0.4) {
           const vib = ctx.createOscillator();
-          vib.frequency.value = 3.8;
+          vib.frequency.value = isSitar ? 4.6 : 3.8;
           const vibGain = ctx.createGain();
           vibGain.gain.setValueAtTime(0, t + 0.14);
-          vibGain.gain.linearRampToValueAtTime(11, t + 0.45);
+          vibGain.gain.linearRampToValueAtTime(isSitar ? 18 : 11, t + 0.45);
           vib.connect(vibGain);
           vibGain.connect(src.detune);
           vib.start(t);
@@ -536,49 +745,91 @@ export function scheduleInstrumentNote(
         }
       }
 
-      let chain: AudioNode = src;
+      let chain: AudioNode = stringBus;
 
-      if (isOverdrive) {
+      if (isMetal || isOverdrive) {
         const preGain = ctx.createGain();
-        preGain.gain.value = 3.6;
+        preGain.gain.value = isMetal ? 5.2 : 3.6;
         const shaper = ctx.createWaveShaper();
-        shaper.curve = getSoftDriveCurve(26);
+        shaper.curve = getSoftDriveCurve(isMetal ? 42 : 26);
         shaper.oversample = '2x';
         const bodyPeak = ctx.createBiquadFilter();
         bodyPeak.type = 'peaking';
-        bodyPeak.frequency.value = 240;
+        bodyPeak.frequency.value = isMetal ? 165 : 240;
         bodyPeak.Q.value = 1.2;
-        bodyPeak.gain.value = 3.5;
-        const presence = ctx.createBiquadFilter();
-        presence.type = 'peaking';
-        presence.frequency.value = 1850;
-        presence.Q.value = 1.6;
-        presence.gain.value = 5.5;
+        bodyPeak.gain.value = isMetal ? 4.2 : 3.5;
+
+        const midEq = ctx.createBiquadFilter();
+        midEq.type = 'peaking';
+        midEq.frequency.value = isMetal ? 760 : 1850;
+        midEq.Q.value = isMetal ? 1.4 : 1.6;
+        midEq.gain.value = isMetal ? -6.5 : 5.5;
+
         const cabLp = ctx.createBiquadFilter();
         cabLp.type = 'lowpass';
-        cabLp.frequency.value = 3250;
+        cabLp.frequency.value = isMetal ? 3900 : 3250;
         cabLp.Q.value = 1.1;
 
         chain.connect(preGain);
         preGain.connect(shaper);
         shaper.connect(bodyPeak);
-        bodyPeak.connect(presence);
-        presence.connect(cabLp);
+        bodyPeak.connect(midEq);
+        if (isMetal) {
+          const bite = ctx.createBiquadFilter();
+          bite.type = 'peaking';
+          bite.frequency.value = 2650;
+          bite.Q.value = 1.6;
+          bite.gain.value = 6.0;
+          midEq.connect(bite);
+          bite.connect(cabLp);
+        } else {
+          midEq.connect(cabLp);
+        }
         chain = cabLp;
-      } else if (isElectric) {
+      } else if (isSitar) {
+        // Jawari bridge nonlinear buzz + metallic Indian sympathetic formants
+        const jawari = ctx.createWaveShaper();
+        jawari.curve = getSoftDriveCurve(5.5);
+        const f1 = ctx.createBiquadFilter();
+        f1.type = 'peaking';
+        f1.frequency.value = 1750;
+        f1.Q.value = 2.8;
+        f1.gain.value = 7.5;
+        const f2 = ctx.createBiquadFilter();
+        f2.type = 'peaking';
+        f2.frequency.value = 3400;
+        f2.Q.value = 2.2;
+        f2.gain.value = 6.0;
+        chain.connect(jawari);
+        jawari.connect(f1);
+        f1.connect(f2);
+        chain = f2;
+      } else if (isElectric || isJazzGtr) {
         const shaper = ctx.createWaveShaper();
-        shaper.curve = getSoftDriveCurve(6);
+        shaper.curve = getSoftDriveCurve(isJazzGtr ? 2.5 : 6);
         const cab = ctx.createBiquadFilter();
         cab.type = 'lowpass';
-        cab.frequency.value = 3800;
+        cab.frequency.value = isJazzGtr ? 2100 : 3800;
         const mid = ctx.createBiquadFilter();
         mid.type = 'peaking';
-        mid.frequency.value = 1150;
-        mid.gain.value = 4.5;
+        mid.frequency.value = isJazzGtr ? 320 : 1150;
+        mid.gain.value = isJazzGtr ? 5.0 : 4.5;
         chain.connect(shaper);
         shaper.connect(mid);
         mid.connect(cab);
         chain = cab;
+      } else if (isBanjo || isClavinet) {
+        const head = ctx.createBiquadFilter();
+        head.type = 'peaking';
+        head.frequency.value = isBanjo ? 1280 : 1950;
+        head.Q.value = 2.4;
+        head.gain.value = isBanjo ? 7.5 : 6.0;
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = isBanjo ? 220 : 120;
+        chain.connect(hp);
+        hp.connect(head);
+        chain = head;
       } else if (isPipa) {
         const f1 = ctx.createBiquadFilter();
         f1.type = 'peaking';
@@ -608,11 +859,10 @@ export function scheduleInstrumentNote(
         sGain.connect(trackOut);
         snap.start(t);
         snap.stop(t + 0.02);
-      } else if (isYangqin) {
-        // Bamboo hammer crisp treble shimmer + metallic box resonance
+      } else if (isYangqin || isMandolin) {
         const res = ctx.createBiquadFilter();
         res.type = 'peaking';
-        res.frequency.value = 2200;
+        res.frequency.value = isMandolin ? 2500 : 2200;
         res.Q.value = 2.0;
         res.gain.value = 5.5;
         const air = ctx.createBiquadFilter();
@@ -622,21 +872,6 @@ export function scheduleInstrumentNote(
         chain.connect(res);
         res.connect(air);
         chain = air;
-
-        const click = ctx.createBufferSource();
-        click.buffer = getNoiseBuffer(ctx);
-        const cBp = ctx.createBiquadFilter();
-        cBp.type = 'bandpass';
-        cBp.frequency.value = 4200;
-        cBp.Q.value = 3.0;
-        const cGain = ctx.createGain();
-        cGain.gain.setValueAtTime(vel * 0.22, t);
-        cGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.012);
-        click.connect(cBp);
-        cBp.connect(cGain);
-        cGain.connect(trackOut);
-        click.start(t);
-        click.stop(t + 0.016);
       } else if (isGuzheng) {
         const body = ctx.createBiquadFilter();
         body.type = 'peaking';
@@ -650,16 +885,15 @@ export function scheduleInstrumentNote(
         chain.connect(body);
         body.connect(shine);
         chain = shine;
-      } else if (isGuqin) {
-        // Deep hollow wooden 槽腹 chamber resonance
+      } else if (isGuqin || isZhongruan) {
         const chamber = ctx.createBiquadFilter();
         chamber.type = 'peaking';
-        chamber.frequency.value = 310;
-        chamber.Q.value = 2.2;
+        chamber.frequency.value = isZhongruan ? 240 : 310;
+        chamber.Q.value = 2.1;
         chamber.gain.value = 6.0;
         const warmLp = ctx.createBiquadFilter();
         warmLp.type = 'lowpass';
-        warmLp.frequency.value = 2600;
+        warmLp.frequency.value = isZhongruan ? 2900 : 2600;
         chain.connect(chamber);
         chamber.connect(warmLp);
         chain = warmLp;
@@ -688,19 +922,19 @@ export function scheduleInstrumentNote(
         chain.connect(smallBody);
         smallBody.connect(sparkle);
         chain = sparkle;
-      } else if (isNylon) {
+      } else if (isNylon || isPizz) {
         const body = ctx.createBiquadFilter();
         body.type = 'peaking';
-        body.frequency.value = 195;
+        body.frequency.value = isPizz ? 250 : 195;
         body.Q.value = 1.6;
         body.gain.value = 5.2;
         const softLp = ctx.createBiquadFilter();
         softLp.type = 'lowpass';
-        softLp.frequency.value = 3100;
+        softLp.frequency.value = isPizz ? 2400 : 3100;
         chain.connect(body);
         body.connect(softLp);
         chain = softLp;
-      } else if (instrument === 'acoustic_guitar') {
+      } else if (instrument === 'acoustic_guitar' || isTwelve) {
         const body = ctx.createBiquadFilter();
         body.type = 'peaking';
         body.frequency.value = 210;
@@ -711,31 +945,39 @@ export function scheduleInstrumentNote(
       }
 
       const env = ctx.createGain();
-      const gainScale = isOverdrive
-        ? 0.28
-        : isElectric
-          ? 0.44
-          : isHarpsichord
-            ? 0.48
-            : isPipa || isYangqin
-              ? 0.6
-              : 0.68;
+      const gainScale = isMetal
+        ? 0.24
+        : isOverdrive
+          ? 0.28
+          : isElectric || isSitar
+            ? 0.42
+            : isHarpsichord || isTwelve
+              ? 0.48
+              : isPipa || isYangqin || isBanjo || isClavinet
+                ? 0.56
+                : 0.66;
       env.gain.setValueAtTime(vel * gainScale, t);
-      const releaseStart = t + Math.max(dur, isPipa || isUkulele ? 0.18 : 0.45);
-      env.gain.setTargetAtTime(0.0001, releaseStart, isHarp || isGuzheng || isGuqin ? 0.36 : 0.18);
+      const releaseStart = t + Math.max(dur, isPipa || isUkulele || isBanjo || isPizz || isClavinet ? 0.16 : 0.45);
+      env.gain.setTargetAtTime(
+        0.0001,
+        releaseStart,
+        isHarp || isGuzheng || isGuqin || isSitar ? 0.36 : isPizz || isClavinet ? 0.08 : 0.18
+      );
 
       chain.connect(env);
       env.connect(trackOut);
 
       src.start(t);
       src.stop(t + pluckDur + 0.05);
-      registerStop(env.gain, [src], isHarp || isGuzheng || isGuqin ? 0.45 : 0.18);
+      registerStop(env.gain, stopNodes, isHarp || isGuzheng || isGuqin || isSitar ? 0.45 : 0.18);
       break;
     }
 
     case 'electric_bass':
+    case 'slap_bass':
     case 'upright_bass': {
       const isUpright = instrument === 'upright_bass';
+      const isSlap = instrument === 'slap_bass';
       const release = isUpright ? 0.24 : 0.16;
       const tailEnd = t + dur + release + 0.1;
 
@@ -747,25 +989,48 @@ export function scheduleInstrumentNote(
       over.type = isUpright ? 'triangle' : 'sawtooth';
       over.frequency.setValueAtTime(freq, t);
       const overGain = ctx.createGain();
-      overGain.gain.value = isUpright ? 0.48 : 0.42;
+      overGain.gain.value = isSlap ? 0.68 : isUpright ? 0.48 : 0.42;
 
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(Math.min(isUpright ? 1500 : 2600, freq * (isUpright ? 3.5 + vel * 3.5 : 4.5 + vel * 5)), t);
-      lp.frequency.exponentialRampToValueAtTime(Math.max(150, freq * (isUpright ? 1.8 : 2.2)), t + (isUpright ? 0.18 : 0.14));
-      lp.Q.value = isUpright ? 1.8 : 1.4;
+      lp.frequency.setValueAtTime(
+        Math.min(isSlap ? 5400 : isUpright ? 1500 : 2600, freq * (isSlap ? 12 + vel * 12 : isUpright ? 3.5 + vel * 3.5 : 4.5 + vel * 5)),
+        t
+      );
+      lp.frequency.exponentialRampToValueAtTime(
+        Math.max(150, freq * (isSlap ? 2.6 : isUpright ? 1.8 : 2.2)),
+        t + (isSlap ? 0.075 : isUpright ? 0.18 : 0.14)
+      );
+      lp.Q.value = isSlap ? 3.2 : isUpright ? 1.8 : 1.4;
 
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(vel * (isUpright ? 0.78 : 0.72), t + (isUpright ? 0.014 : 0.008));
-      env.gain.exponentialRampToValueAtTime(vel * (isUpright ? 0.28 : 0.46), t + Math.min(0.45, dur + 0.08));
+      env.gain.linearRampToValueAtTime(vel * (isUpright ? 0.78 : isSlap ? 0.76 : 0.72), t + (isUpright ? 0.014 : 0.005));
+      env.gain.exponentialRampToValueAtTime(vel * (isUpright ? 0.28 : isSlap ? 0.36 : 0.46), t + Math.min(0.45, dur + 0.08));
       env.gain.setTargetAtTime(0.0001, t + dur, isUpright ? 0.09 : 0.06);
 
       sub.connect(lp);
       over.connect(overGain);
       overGain.connect(lp);
 
-      if (isUpright) {
+      if (isSlap) {
+        // Metallic fret-slap pop transient
+        const fret = ctx.createBufferSource();
+        fret.buffer = getNoiseBuffer(ctx);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = 3400;
+        bp.Q.value = 2.0;
+        const fg = ctx.createGain();
+        fg.gain.setValueAtTime(vel * 0.34, t);
+        fg.gain.exponentialRampToValueAtTime(0.0001, t + 0.018);
+        fret.connect(bp);
+        bp.connect(fg);
+        fg.connect(trackOut);
+        fret.start(t);
+        fret.stop(t + 0.025);
+        lp.connect(env);
+      } else if (isUpright) {
         const wood = ctx.createBiquadFilter();
         wood.type = 'peaking';
         wood.frequency.value = 145;
@@ -774,7 +1039,6 @@ export function scheduleInstrumentNote(
         lp.connect(wood);
         wood.connect(env);
 
-        // Acoustic finger pluck thump
         const thump = ctx.createBufferSource();
         thump.buffer = getNoiseBuffer(ctx);
         const bp = ctx.createBiquadFilter();
@@ -803,14 +1067,16 @@ export function scheduleInstrumentNote(
     }
 
     case 'violin':
+    case 'viola':
     case 'cello':
     case 'erhu':
     case 'matouqin': {
+      const isViola = instrument === 'viola';
       const isCello = instrument === 'cello';
       const isErhu = instrument === 'erhu';
       const isMatouqin = instrument === 'matouqin';
-      const attack = isErhu ? 0.085 : isMatouqin ? 0.13 : isCello ? 0.12 : 0.095;
-      const release = isCello || isMatouqin ? 0.3 : 0.22;
+      const attack = isErhu ? 0.085 : isMatouqin ? 0.13 : isCello || isViola ? 0.11 : 0.095;
+      const release = isCello || isMatouqin ? 0.3 : 0.24;
       const tailEnd = t + dur + release + 0.16;
 
       const osc1 = ctx.createOscillator();
@@ -830,15 +1096,15 @@ export function scheduleInstrumentNote(
         osc2.frequency.exponentialRampToValueAtTime(freq * 0.997, t + 0.11);
       } else {
         osc1.frequency.setValueAtTime(freq, t);
-        osc2.frequency.setValueAtTime(freq * (isCello ? 0.9985 : 1.0022), t);
+        osc2.frequency.setValueAtTime(freq * (isCello ? 0.9985 : isViola ? 0.999 : 1.0022), t);
       }
 
       const vib = ctx.createOscillator();
-      vib.frequency.value = isErhu ? 5.8 : isMatouqin ? 5.0 : isCello ? 4.7 : 5.5;
+      vib.frequency.value = isErhu ? 5.8 : isMatouqin ? 5.0 : isCello ? 4.7 : isViola ? 5.1 : 5.5;
       const vibDepth = ctx.createGain();
       vibDepth.gain.setValueAtTime(0, t);
       vibDepth.gain.linearRampToValueAtTime(
-        isMatouqin ? 30 : isErhu ? 26 : isCello ? 12 : 16,
+        isMatouqin ? 30 : isErhu ? 26 : isCello ? 12 : isViola ? 14 : 16,
         t + Math.min(0.32, dur * 0.5 + 0.12)
       );
       vib.connect(vibDepth);
@@ -854,20 +1120,20 @@ export function scheduleInstrumentNote(
 
       const f1 = ctx.createBiquadFilter();
       f1.type = 'peaking';
-      f1.frequency.value = isErhu ? 1280 : isMatouqin ? 360 : isCello ? 210 : 440;
+      f1.frequency.value = isErhu ? 1280 : isMatouqin ? 360 : isCello ? 210 : isViola ? 320 : 440;
       f1.Q.value = isErhu ? 3.2 : isMatouqin ? 2.4 : 1.5;
-      f1.gain.value = isErhu ? 10 : isMatouqin ? 8 : 5;
+      f1.gain.value = isErhu ? 10 : isMatouqin ? 8 : isViola ? 6 : 5;
 
       const f2 = ctx.createBiquadFilter();
       f2.type = 'lowpass';
-      f2.frequency.value = isErhu ? 3100 : isMatouqin ? 2150 : isCello ? 1900 : 4200;
+      f2.frequency.value = isErhu ? 3100 : isMatouqin ? 2150 : isCello ? 1900 : isViola ? 2950 : 4200;
       f2.Q.value = isErhu ? 1.8 : 0.9;
 
       const bow = ctx.createBufferSource();
       bow.buffer = getNoiseBuffer(ctx);
       const bowBp = ctx.createBiquadFilter();
       bowBp.type = 'bandpass';
-      bowBp.frequency.value = isCello || isMatouqin ? 1100 : 2800;
+      bowBp.frequency.value = isCello || isMatouqin ? 1100 : isViola ? 1850 : 2800;
       bowBp.Q.value = 1.8;
       const bowGain = ctx.createGain();
       bowGain.gain.value = isMatouqin ? 0.065 : 0.045;
@@ -942,32 +1208,48 @@ export function scheduleInstrumentNote(
     case 'flute':
     case 'dizi':
     case 'xiao':
+    case 'shakuhachi':
+    case 'pan_flute':
+    case 'ocarina':
+    case 'hulusi':
+    case 'bawu':
     case 'clarinet': {
       const isDizi = instrument === 'dizi';
       const isXiao = instrument === 'xiao';
+      const isShaku = instrument === 'shakuhachi';
+      const isPan = instrument === 'pan_flute';
+      const isOcarina = instrument === 'ocarina';
+      const isHulusi = instrument === 'hulusi';
+      const isBawu = instrument === 'bawu';
       const isClarinet = instrument === 'clarinet';
-      const attack = isXiao ? 0.11 : isClarinet ? 0.05 : 0.065;
-      const release = isXiao ? 0.26 : 0.18;
+      const attack = isXiao || isPan ? 0.11 : isShaku ? 0.08 : isClarinet || isBawu ? 0.05 : 0.065;
+      const release = isXiao || isPan || isShaku ? 0.26 : 0.18;
       const tailEnd = t + dur + release + 0.14;
 
       const osc = ctx.createOscillator();
-      if (isClarinet) {
+      if (isClarinet || isHulusi || isBawu) {
         osc.setPeriodicWave(getClarinetWave(ctx));
       } else {
         osc.type = 'sine';
       }
-      osc.frequency.setValueAtTime(freq, t);
+
+      if (isShaku || isHulusi) {
+        osc.frequency.setValueAtTime(freq * (isShaku ? 0.96 : 0.978), t);
+        osc.frequency.exponentialRampToValueAtTime(freq, t + (isShaku ? 0.085 : 0.065));
+      } else {
+        osc.frequency.setValueAtTime(freq, t);
+      }
 
       const nodesToStop: AudioScheduledSourceNode[] = [osc];
       const mix = ctx.createGain();
       osc.connect(mix);
 
-      if (!isClarinet) {
+      if (!isClarinet && !isHulusi && !isBawu) {
         const h2 = ctx.createOscillator();
         h2.type = 'sine';
-        h2.frequency.setValueAtTime(freq * (isXiao ? 3 : 2), t);
+        h2.frequency.setValueAtTime(freq * (isXiao || isPan ? 3 : 2), t);
         const h2g = ctx.createGain();
-        h2g.gain.value = isDizi ? 0.28 : isXiao ? 0.11 : 0.18;
+        h2g.gain.value = isDizi ? 0.28 : isOcarina ? 0.06 : isXiao || isPan ? 0.12 : 0.18;
         h2.connect(h2g);
         h2g.connect(mix);
         h2.start(t);
@@ -997,11 +1279,17 @@ export function scheduleInstrumentNote(
       breath.buffer = getNoiseBuffer(ctx);
       const bBp = ctx.createBiquadFilter();
       bBp.type = 'bandpass';
-      bBp.frequency.value = Math.min(5200, freq * (isXiao ? 2.2 : isClarinet ? 1.8 : 2.6));
-      bBp.Q.value = isXiao ? 1.5 : 2.0;
+      bBp.frequency.value = Math.min(5400, freq * (isShaku ? 2.8 : isPan ? 3.1 : isXiao ? 2.2 : isClarinet ? 1.8 : 2.6));
+      bBp.Q.value = isShaku || isPan ? 1.3 : isXiao ? 1.5 : 2.0;
       const bGain = ctx.createGain();
-      bGain.gain.setValueAtTime(vel * (isXiao ? 0.26 : isClarinet ? 0.05 : 0.16), t);
-      bGain.gain.exponentialRampToValueAtTime(vel * (isXiao ? 0.085 : 0.035), t + (isXiao ? 0.16 : 0.09));
+      bGain.gain.setValueAtTime(
+        vel * (isShaku ? 0.42 : isPan ? 0.34 : isXiao ? 0.26 : isOcarina || isHulusi || isBawu || isClarinet ? 0.05 : 0.16),
+        t
+      );
+      bGain.gain.exponentialRampToValueAtTime(
+        vel * (isShaku || isPan ? 0.1 : isXiao ? 0.085 : 0.025),
+        t + (isShaku || isPan || isXiao ? 0.17 : 0.09)
+      );
       breath.connect(bBp);
       bBp.connect(bGain);
       bGain.connect(mix);
@@ -1010,10 +1298,13 @@ export function scheduleInstrumentNote(
       nodesToStop.push(breath);
 
       const vib = ctx.createOscillator();
-      vib.frequency.value = isDizi ? 5.6 : isXiao ? 4.3 : 5.0;
+      vib.frequency.value = isDizi ? 5.6 : isHulusi ? 5.4 : isXiao || isShaku ? 4.3 : 5.0;
       const vibGain = ctx.createGain();
       vibGain.gain.setValueAtTime(0, t);
-      vibGain.gain.linearRampToValueAtTime(isClarinet ? 7 : isXiao ? 16 : 14, t + 0.25);
+      vibGain.gain.linearRampToValueAtTime(
+        isClarinet ? 7 : isHulusi ? 20 : isXiao || isShaku ? 16 : isOcarina ? 9 : 14,
+        t + 0.25
+      );
       vib.connect(vibGain);
       vibGain.connect(osc.detune);
       vib.start(t);
@@ -1022,11 +1313,25 @@ export function scheduleInstrumentNote(
 
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.value = isClarinet ? 2600 : isXiao ? 2400 : isDizi ? 6500 : 4800;
+      lp.frequency.value = isBawu
+        ? 1850
+        : isHulusi
+          ? 2100
+          : isOcarina
+            ? 2300
+            : isClarinet
+              ? 2600
+              : isXiao
+                ? 2400
+                : isShaku || isPan
+                  ? 3800
+                  : isDizi
+                    ? 6500
+                    : 4800;
 
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(vel * (isClarinet ? 0.42 : 0.46), t + Math.min(attack, dur * 0.45));
+      env.gain.linearRampToValueAtTime(vel * (isClarinet || isBawu || isHulusi ? 0.42 : 0.46), t + Math.min(attack, dur * 0.45));
       env.gain.setTargetAtTime(0.0001, t + dur, release / 3.2);
 
       mix.connect(lp);
@@ -1040,13 +1345,20 @@ export function scheduleInstrumentNote(
     }
 
     case 'oboe':
+    case 'bassoon':
     case 'alto_sax':
+    case 'tenor_sax':
+    case 'harmonica':
     case 'suona':
     case 'sheng': {
-      const isSax = instrument === 'alto_sax';
+      const isAltoSax = instrument === 'alto_sax';
+      const isTenorSax = instrument === 'tenor_sax';
+      const isSax = isAltoSax || isTenorSax;
+      const isBassoon = instrument === 'bassoon';
+      const isHarmonica = instrument === 'harmonica';
       const isSuona = instrument === 'suona';
       const isSheng = instrument === 'sheng';
-      const attack = isSheng ? 0.045 : isSuona ? 0.035 : isSax ? 0.06 : 0.055;
+      const attack = isSheng ? 0.045 : isSuona || isHarmonica ? 0.035 : isSax ? 0.065 : 0.055;
       const release = isSheng ? 0.2 : 0.18;
       const tailEnd = t + dur + release + 0.12;
 
@@ -1055,8 +1367,11 @@ export function scheduleInstrumentNote(
         isSax ? getSaxWave(ctx) : isSheng ? getShengWave(ctx) : getOboeWave(ctx)
       );
 
-      if (isSax || isSuona) {
-        osc.frequency.setValueAtTime(freq * (isSuona ? 0.945 : 0.974), t);
+      if (isSax || isSuona || isHarmonica) {
+        osc.frequency.setValueAtTime(
+          freq * (isSuona ? 0.945 : isHarmonica ? 0.978 : isTenorSax ? 0.968 : 0.974),
+          t
+        );
         osc.frequency.exponentialRampToValueAtTime(freq, t + (isSuona ? 0.055 : 0.075));
       } else {
         osc.frequency.setValueAtTime(freq, t);
@@ -1066,21 +1381,19 @@ export function scheduleInstrumentNote(
       const mix = ctx.createGain();
       osc.connect(mix);
 
-      if (isSuona) {
-        // Piercing brass-bell sawtooth bite
+      if (isSuona || isHarmonica) {
         const bite = ctx.createOscillator();
         bite.type = 'sawtooth';
-        bite.frequency.setValueAtTime(freq * 0.945, t);
+        bite.frequency.setValueAtTime(freq * (isSuona ? 0.945 : 0.978), t);
         bite.frequency.exponentialRampToValueAtTime(freq, t + 0.055);
         const bg = ctx.createGain();
-        bg.gain.value = 0.55;
+        bg.gain.value = isSuona ? 0.55 : 0.34;
         bite.connect(bg);
         bg.connect(mix);
         bite.start(t);
         bite.stop(tailEnd);
         nodesToStop.push(bite);
       } else if (isSheng) {
-        // Subtle twin-pipe shimmer
         const twin = ctx.createOscillator();
         twin.setPeriodicWave(getShengWave(ctx));
         twin.frequency.setValueAtTime(freq, t);
@@ -1094,28 +1407,82 @@ export function scheduleInstrumentNote(
         nodesToStop.push(twin);
       }
 
+      if (isTenorSax || isHarmonica) {
+        // Subtle smoky air breath
+        const air = ctx.createBufferSource();
+        air.buffer = getNoiseBuffer(ctx);
+        const abp = ctx.createBiquadFilter();
+        abp.type = 'bandpass';
+        abp.frequency.value = isTenorSax ? 1900 : 2800;
+        abp.Q.value = 1.6;
+        const ag = ctx.createGain();
+        ag.gain.value = vel * (isTenorSax ? 0.065 : 0.05);
+        air.connect(abp);
+        abp.connect(ag);
+        ag.connect(mix);
+        air.start(t);
+        air.stop(tailEnd);
+        nodesToStop.push(air);
+      }
+
       const f1 = ctx.createBiquadFilter();
       f1.type = 'peaking';
-      f1.frequency.value = isSuona ? 1350 : isSax ? 620 : isSheng ? 1600 : 1120;
-      f1.Q.value = isSuona ? 3.4 : isSax ? 1.8 : 2.8;
-      f1.gain.value = isSuona ? 10 : isSax ? 6.5 : isSheng ? 4.5 : 8.5;
+      f1.frequency.value = isSuona
+        ? 1350
+        : isHarmonica
+          ? 1680
+          : isTenorSax
+            ? 450
+            : isAltoSax
+              ? 620
+              : isBassoon
+                ? 420
+                : isSheng
+                  ? 1600
+                  : 1120;
+      f1.Q.value = isSuona ? 3.4 : isSax || isBassoon ? 1.8 : 2.8;
+      f1.gain.value = isSuona ? 10 : isHarmonica ? 7.5 : isSax || isBassoon ? 6.5 : isSheng ? 4.5 : 8.5;
 
       const f2 = ctx.createBiquadFilter();
       f2.type = 'peaking';
-      f2.frequency.value = isSuona ? 2650 : isSax ? 1480 : isSheng ? 3200 : 2750;
+      f2.frequency.value = isSuona
+        ? 2650
+        : isHarmonica
+          ? 3250
+          : isTenorSax
+            ? 1150
+            : isAltoSax
+              ? 1480
+              : isBassoon
+                ? 1060
+                : isSheng
+                  ? 3200
+                  : 2750;
       f2.Q.value = isSuona ? 2.6 : 2.2;
-      f2.gain.value = isSuona ? 8 : isSax ? 5.5 : isSheng ? 3.5 : 5.5;
+      f2.gain.value = isSuona ? 8 : isSax ? 5.5 : isBassoon ? 4.5 : isSheng ? 3.5 : 5.5;
 
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.value = isSuona ? 5800 : isSax ? 3200 : isSheng ? 5400 : 4200;
+      lp.frequency.value = isSuona
+        ? 5800
+        : isHarmonica
+          ? 4900
+          : isBassoon
+            ? 1850
+            : isTenorSax
+              ? 2450
+              : isAltoSax
+                ? 3200
+                : isSheng
+                  ? 5400
+                  : 4200;
 
       const vib = ctx.createOscillator();
-      vib.frequency.value = isSuona ? 6.1 : isSax ? 5.3 : 5.1;
+      vib.frequency.value = isSuona ? 6.1 : isHarmonica ? 5.7 : isTenorSax ? 4.9 : isAltoSax ? 5.3 : 5.1;
       const vibG = ctx.createGain();
       vibG.gain.setValueAtTime(0, t);
       vibG.gain.linearRampToValueAtTime(
-        isSheng ? 5 : isSuona ? 22 : isSax ? 19 : 12,
+        isSheng ? 5 : isBassoon ? 8 : isSuona ? 22 : isSax || isHarmonica ? 19 : 12,
         t + Math.min(0.28, dur * 0.45 + 0.1)
       );
       vib.connect(vibG);
@@ -1126,7 +1493,7 @@ export function scheduleInstrumentNote(
 
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(vel * (isSuona ? 0.34 : isSax ? 0.44 : 0.38), t + Math.min(attack, dur * 0.4));
+      env.gain.linearRampToValueAtTime(vel * (isSuona ? 0.34 : isSax || isBassoon ? 0.44 : 0.38), t + Math.min(attack, dur * 0.4));
       env.gain.setTargetAtTime(0.0001, t + dur, release / 3.2);
 
       mix.connect(f1);
@@ -1142,64 +1509,111 @@ export function scheduleInstrumentNote(
     }
 
     case 'trumpet':
-    case 'french_horn': {
-      // Expressive brass synthesis with characteristic velocity-driven filter bloom!
+    case 'french_horn':
+    case 'trombone':
+    case 'tuba':
+    case 'brass_section':
+    case 'synth_brass': {
       const isTrumpet = instrument === 'trumpet';
-      const attack = isTrumpet ? 0.048 : 0.09;
-      const release = isTrumpet ? 0.16 : 0.28;
-      const tailEnd = t + dur + release + 0.12;
+      const isTrombone = instrument === 'trombone';
+      const isTuba = instrument === 'tuba';
+      const isSection = instrument === 'brass_section';
+      const isSynthBrass = instrument === 'synth_brass';
+      const attack = isTrumpet || isSynthBrass ? 0.048 : isSection ? 0.06 : isTuba ? 0.11 : 0.085;
+      const release = isTrumpet ? 0.16 : isSection || isSynthBrass ? 0.24 : 0.28;
+      const tailEnd = t + dur + release + 0.14;
 
-      const osc1 = ctx.createOscillator();
-      osc1.type = 'sawtooth';
-      osc1.frequency.setValueAtTime(freq, t);
-
-      const osc2 = ctx.createOscillator();
-      osc2.type = 'sawtooth';
-      osc2.frequency.setValueAtTime(freq, t);
-      osc2.detune.setValueAtTime(isTrumpet ? 4.5 : -6, t);
+      const detunes = isSection
+        ? [-12, -3, 4, 13]
+        : isSynthBrass
+          ? [-10, 0, 10]
+          : isTrumpet
+            ? [0, 4.5]
+            : [0, -6];
 
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.Q.value = isTrumpet ? 2.1 : 1.4;
-      const startCut = Math.max(300, freq * (isTrumpet ? 1.6 : 1.1));
-      const bloomCut = Math.min(isTrumpet ? 6200 : 2400, freq * (isTrumpet ? 5.5 + vel * 5.0 : 2.6 + vel * 3.0));
-      const susCut = Math.max(420, bloomCut * 0.68);
+      lp.Q.value = isSynthBrass ? 2.6 : isTrumpet || isSection ? 2.0 : 1.4;
+      const startCut = Math.max(
+        140,
+        freq * (isTuba ? 1.0 : isTrumpet || isSection ? 1.6 : isSynthBrass ? 1.3 : 1.15)
+      );
+      const bloomCut = Math.min(
+        isTrumpet ? 6200 : isSection || isSynthBrass ? 5200 : isTrombone ? 2300 : isTuba ? 920 : 2400,
+        freq * (isTrumpet || isSection || isSynthBrass ? 5.5 + vel * 5.0 : isTuba ? 2.2 + vel * 2.2 : 2.8 + vel * 3.2)
+      );
+      const susCut = Math.max(220, bloomCut * 0.68);
       lp.frequency.setValueAtTime(startCut, t);
-      lp.frequency.exponentialRampToValueAtTime(bloomCut, t + Math.min(attack * 1.4, dur * 0.4));
+      lp.frequency.exponentialRampToValueAtTime(bloomCut, t + Math.min(attack * 1.5, dur * 0.42));
       lp.frequency.exponentialRampToValueAtTime(susCut, t + Math.min(0.45, dur));
 
       const bell = ctx.createBiquadFilter();
       bell.type = 'peaking';
-      bell.frequency.value = isTrumpet ? 2100 : 520;
-      bell.Q.value = 1.9;
-      bell.gain.value = isTrumpet ? 6.5 : 5.5;
-
-      const vib = ctx.createOscillator();
-      vib.frequency.value = isTrumpet ? 5.4 : 4.6;
-      const vibG = ctx.createGain();
-      vibG.gain.setValueAtTime(0, t);
-      vibG.gain.linearRampToValueAtTime(isTrumpet ? 11 : 7, t + 0.28);
-      vib.connect(vibG);
-      vibG.connect(osc1.detune);
+      bell.frequency.value = isTrumpet
+        ? 2100
+        : isSection
+          ? 1400
+          : isTrombone
+            ? 640
+            : isTuba
+              ? 210
+              : isSynthBrass
+                ? 1200
+                : 520;
+      bell.Q.value = 1.8;
+      bell.gain.value = isTrumpet ? 6.5 : isSection ? 5.0 : 5.5;
 
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(vel * (isTrumpet ? 0.36 : 0.4), t + Math.min(attack, dur * 0.45));
+      env.gain.linearRampToValueAtTime(
+        vel * (isSection ? 0.25 : isSynthBrass ? 0.28 : isTuba ? 0.56 : isTrumpet ? 0.36 : 0.4),
+        t + Math.min(attack, dur * 0.45)
+      );
       env.gain.setTargetAtTime(0.0001, t + dur, release / 3);
 
-      osc1.connect(lp);
-      osc2.connect(lp);
       lp.connect(bell);
       bell.connect(env);
       env.connect(trackOut);
 
-      osc1.start(t);
-      osc2.start(t);
-      vib.start(t);
-      osc1.stop(tailEnd);
-      osc2.stop(tailEnd);
-      vib.stop(tailEnd);
-      registerStop(env.gain, [osc1, osc2, vib], release);
+      const nodes: AudioScheduledSourceNode[] = [];
+      detunes.forEach((d, idx) => {
+        const o = ctx.createOscillator();
+        o.type = isTuba && idx === 1 ? 'triangle' : 'sawtooth';
+        o.frequency.setValueAtTime(freq, t);
+        o.detune.setValueAtTime(d, t);
+        o.connect(lp);
+        o.start(t);
+        o.stop(tailEnd);
+        nodes.push(o);
+      });
+
+      if (isTuba) {
+        const sub = ctx.createOscillator();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(freq, t);
+        const sg = ctx.createGain();
+        sg.gain.value = 0.55;
+        sub.connect(sg);
+        sg.connect(env);
+        sub.start(t);
+        sub.stop(tailEnd);
+        nodes.push(sub);
+      }
+
+      if (!isSynthBrass && !isTuba) {
+        const vib = ctx.createOscillator();
+        vib.frequency.value = isTrumpet ? 5.4 : 4.7;
+        const vibG = ctx.createGain();
+        vibG.gain.setValueAtTime(0, t);
+        vibG.gain.linearRampToValueAtTime(isTrumpet ? 11 : 7, t + 0.28);
+        vib.connect(vibG);
+        vibG.connect((nodes[0] as OscillatorNode).detune);
+        vib.start(t);
+        vib.stop(tailEnd);
+        nodes.push(vib);
+      }
+
+      registerStop(env.gain, nodes, release);
       break;
     }
 
@@ -1302,27 +1716,37 @@ export function scheduleInstrumentNote(
 
     // ===== Modal Metallic, Mallet & World Idiophones =====
     case 'bianzhong':
+    case 'tubular_bells':
     case 'vibraphone':
+    case 'celesta':
     case 'music_box':
     case 'kalimba':
     case 'handpan':
-    case 'marimba': {
+    case 'steel_drums':
+    case 'marimba':
+    case 'xylophone': {
       const isBianzhong = instrument === 'bianzhong';
+      const isTubular = instrument === 'tubular_bells';
       const isVibe = instrument === 'vibraphone';
+      const isCelesta = instrument === 'celesta';
       const isMusicBox = instrument === 'music_box';
       const isKalimba = instrument === 'kalimba';
       const isHandpan = instrument === 'handpan';
+      const isSteel = instrument === 'steel_drums';
       const isMarimba = instrument === 'marimba';
+      const isXylo = instrument === 'xylophone';
 
-      const ringDur = isBianzhong
-        ? Math.min(3.8, dur + 1.9)
+      const ringDur = isBianzhong || isTubular
+        ? Math.min(4.0, dur + 2.1)
         : isVibe || isHandpan
           ? Math.min(3.0, dur + 1.4)
-          : isMusicBox
+          : isMusicBox || isCelesta
             ? Math.min(2.4, dur + 1.1)
-            : isKalimba
-              ? Math.min(1.8, dur + 0.85)
-              : Math.min(1.1, dur + 0.38);
+            : isKalimba || isSteel
+              ? Math.min(1.6, dur + 0.75)
+              : isXylo
+                ? Math.min(0.65, dur + 0.22)
+                : Math.min(1.1, dur + 0.38);
 
       const tailEnd = t + ringDur + 0.12;
       const modes: [ratio: number, amp: number, decaySec: number][] = isBianzhong
@@ -1334,38 +1758,65 @@ export function scheduleInstrumentNote(
             [4.07, 0.1, ringDur * 0.28],
             [5.404, 0.06, ringDur * 0.18],
           ]
-        : isVibe
+        : isTubular
           ? [
-              [1.0, 0.52, ringDur * 0.92],
-              [3.98, 0.18, ringDur * 0.34],
-              [9.82, 0.06, 0.14],
+              [1.0, 0.44, ringDur * 0.92],
+              [2.0, 0.28, ringDur * 0.72],
+              [2.76, 0.22, ringDur * 0.52],
+              [3.92, 0.15, ringDur * 0.36],
+              [5.4, 0.1, ringDur * 0.22],
+              [6.82, 0.06, ringDur * 0.14],
             ]
-          : isMusicBox
+          : isCelesta
             ? [
-                [1.0, 0.44, ringDur * 0.88],
-                [2.0, 0.24, ringDur * 0.58],
-                [5.42, 0.14, 0.26],
-                [8.9, 0.07, 0.12],
+                [1.0, 0.56, ringDur * 0.86],
+                [2.0, 0.22, ringDur * 0.5],
+                [4.18, 0.09, 0.16],
               ]
-            : isKalimba
+            : isVibe
               ? [
-                  [1.0, 0.56, ringDur * 0.82],
-                  [2.92, 0.19, 0.22],
-                  [6.18, 0.08, 0.08],
+                  [1.0, 0.52, ringDur * 0.92],
+                  [3.98, 0.18, ringDur * 0.34],
+                  [9.82, 0.06, 0.14],
                 ]
-              : isHandpan
+              : isMusicBox
                 ? [
-                    [1.0, 0.5, ringDur * 0.9],
-                    [1.0025, 0.18, ringDur * 0.84],
-                    [2.0, 0.3, ringDur * 0.62],
-                    [2.995, 0.22, ringDur * 0.48],
+                    [1.0, 0.44, ringDur * 0.88],
+                    [2.0, 0.24, ringDur * 0.58],
+                    [5.42, 0.14, 0.26],
+                    [8.9, 0.07, 0.12],
                   ]
-                : [
-                    // Marimba rosewood bar: fundamental + 4th harmonic + wooden warmth
-                    [1.0, 0.56, Math.max(0.28, ringDur * 0.78)],
-                    [4.0, 0.24, 0.13],
-                    [9.6, 0.06, 0.045],
-                  ];
+                : isKalimba
+                  ? [
+                      [1.0, 0.56, ringDur * 0.82],
+                      [2.92, 0.19, 0.22],
+                      [6.18, 0.08, 0.08],
+                    ]
+                  : isHandpan
+                    ? [
+                        [1.0, 0.5, ringDur * 0.9],
+                        [1.0025, 0.18, ringDur * 0.84],
+                        [2.0, 0.3, ringDur * 0.62],
+                        [2.995, 0.22, ringDur * 0.48],
+                      ]
+                    : isSteel
+                      ? [
+                          [1.0, 0.48, ringDur * 0.78],
+                          [2.0, 0.32, ringDur * 0.54],
+                          [3.01, 0.18, ringDur * 0.34],
+                          [4.03, 0.1, ringDur * 0.18],
+                        ]
+                      : isXylo
+                        ? [
+                            [1.0, 0.52, Math.max(0.14, ringDur * 0.65)],
+                            [3.0, 0.3, 0.085],
+                            [6.15, 0.12, 0.035],
+                          ]
+                        : [
+                            [1.0, 0.56, Math.max(0.28, ringDur * 0.78)],
+                            [4.0, 0.24, 0.13],
+                            [9.6, 0.06, 0.045],
+                          ];
 
       const masterModal = ctx.createGain();
       masterModal.gain.value = 1;
@@ -1373,7 +1824,6 @@ export function scheduleInstrumentNote(
       const nodes: AudioScheduledSourceNode[] = [];
 
       if (isVibe) {
-        // Iconic motorized Vibraphone fan tremolo
         const fan = ctx.createGain();
         fan.gain.value = 0.86;
         const lfo = ctx.createOscillator();
@@ -1406,7 +1856,7 @@ export function scheduleInstrumentNote(
         const g = ctx.createGain();
         g.gain.setValueAtTime(0.0001, t);
         g.gain.linearRampToValueAtTime(vel * amp, t + 0.004);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.06, mDecay));
+        g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.04, mDecay));
         osc.connect(g);
         g.connect(masterModal);
         osc.start(t);
@@ -1414,31 +1864,32 @@ export function scheduleInstrumentNote(
         nodes.push(osc);
       }
 
-      // Characteristic strike / thumb / mallet transient
       const strike = ctx.createBufferSource();
       strike.buffer = getNoiseBuffer(ctx);
       const bp = ctx.createBiquadFilter();
       bp.type = 'bandpass';
       bp.frequency.value = isHandpan
         ? 480
-        : isMarimba
-          ? Math.min(2400, freq * 2.5)
-          : isKalimba
-            ? 2900
-            : isMusicBox
-              ? 6400
-              : Math.min(5000, freq * 3.2);
+        : isXylo
+          ? 4900
+          : isMarimba || isCelesta
+            ? Math.min(2400, freq * 2.5)
+            : isKalimba || isSteel
+              ? 2900
+              : isMusicBox || isTubular
+                ? 6200
+                : Math.min(5000, freq * 3.2);
       bp.Q.value = isHandpan ? 1.4 : 2.8;
       const mg = ctx.createGain();
-      mg.gain.setValueAtTime(vel * (isMarimba ? 0.18 : isHandpan ? 0.22 : 0.16), t);
-      mg.gain.exponentialRampToValueAtTime(0.0001, t + (isMusicBox ? 0.01 : 0.02));
+      mg.gain.setValueAtTime(vel * (isMarimba || isXylo ? 0.2 : isHandpan ? 0.22 : 0.16), t);
+      mg.gain.exponentialRampToValueAtTime(0.0001, t + (isMusicBox || isXylo ? 0.01 : 0.02));
       strike.connect(bp);
       bp.connect(mg);
       mg.connect(masterModal);
       strike.start(t);
       strike.stop(t + 0.026);
 
-      registerStop(masterModal.gain, nodes, isMarimba ? 0.25 : 0.45);
+      registerStop(masterModal.gain, nodes, isMarimba || isXylo ? 0.2 : 0.45);
       break;
     }
 
@@ -1685,21 +2136,38 @@ export function scheduleInstrumentNote(
       break;
     }
 
+    case 'lead_vocal_soprano':
+    case 'lead_vocal_tenor':
     case 'choir_pad': {
-      // Vocal "Ah" formant synthesis: 3 detuned sawtooth voices -> parallel vocal formants (650 / 1100 / 2650 Hz)
-      const attack = Math.min(0.45, dur * 0.45 + 0.08);
-      const release = 0.78;
-      const tailEnd = t + dur + release + 0.22;
+      // Vocal Formant Synthesis: Solo Female / Solo Male / Ethereal Choir
+      const isChoir = instrument === 'choir_pad';
+      const isTenor = instrument === 'lead_vocal_tenor';
+      const attack = isChoir ? Math.min(0.45, dur * 0.45 + 0.08) : Math.min(0.09, dur * 0.35 + 0.02);
+      const release = isChoir ? 0.78 : 0.24;
+      const tailEnd = t + dur + release + 0.2;
 
       const sourceBus = ctx.createGain();
-      sourceBus.gain.value = 0.55;
+      sourceBus.gain.value = isChoir ? 0.55 : 0.66;
 
       const formantSum = ctx.createGain();
-      const formants: [hz: number, q: number, gain: number][] = [
-        [650, 4.5, 1.0],
-        [1080, 5.5, 0.78],
-        [2650, 7.0, 0.36],
-      ];
+      const formants: [hz: number, q: number, gain: number][] = isChoir
+        ? [
+            [650, 4.5, 1.0],
+            [1080, 5.5, 0.78],
+            [2650, 7.0, 0.36],
+          ]
+        : isTenor
+          ? [
+              [480, 3.8, 1.0],
+              [980, 4.8, 0.75],
+              [2450, 6.0, 0.34],
+            ]
+          : [
+              // Soprano Ah/Ooh warm vocal formants
+              [740, 4.0, 1.0],
+              [1240, 5.2, 0.76],
+              [2920, 6.5, 0.36],
+            ];
 
       for (const [fHz, q, gVal] of formants) {
         const bp = ctx.createBiquadFilter();
@@ -1713,25 +2181,175 @@ export function scheduleInstrumentNote(
         fg.connect(formantSum);
       }
 
+      const nodes: AudioScheduledSourceNode[] = [];
+
+      if (isChoir) {
+        [-10, 0, 10].forEach((d) => {
+          const o = ctx.createOscillator();
+          o.type = 'sawtooth';
+          o.frequency.setValueAtTime(freq, t);
+          o.detune.setValueAtTime(d, t);
+          o.connect(sourceBus);
+          o.start(t);
+          o.stop(tailEnd);
+          nodes.push(o);
+        });
+      } else {
+        // Solo singing voice: warm glottal sawtooth + pure fundamental body + gentle scoop & natural vibrato + breath
+        const glottis = ctx.createOscillator();
+        glottis.type = 'sawtooth';
+        glottis.frequency.setValueAtTime(freq * 0.982, t);
+        glottis.frequency.exponentialRampToValueAtTime(freq, t + 0.065);
+        glottis.connect(sourceBus);
+        glottis.start(t);
+        glottis.stop(tailEnd);
+        nodes.push(glottis);
+
+        const body = ctx.createOscillator();
+        body.type = 'sine';
+        body.frequency.setValueAtTime(freq * 0.982, t);
+        body.frequency.exponentialRampToValueAtTime(freq, t + 0.065);
+        const bg = ctx.createGain();
+        bg.gain.value = 0.28;
+        body.connect(bg);
+        bg.connect(formantSum);
+        body.start(t);
+        body.stop(tailEnd);
+        nodes.push(body);
+
+        const vib = ctx.createOscillator();
+        vib.frequency.value = isTenor ? 5.2 : 5.6;
+        const vg = ctx.createGain();
+        vg.gain.setValueAtTime(0, t);
+        vg.gain.linearRampToValueAtTime(isTenor ? 18 : 22, t + Math.min(0.32, dur * 0.5 + 0.1));
+        vib.connect(vg);
+        vg.connect(glottis.detune);
+        vg.connect(body.detune);
+        vib.start(t);
+        vib.stop(tailEnd);
+        nodes.push(vib);
+
+        const breath = ctx.createBufferSource();
+        breath.buffer = getNoiseBuffer(ctx);
+        const bBp = ctx.createBiquadFilter();
+        bBp.type = 'bandpass';
+        bBp.frequency.value = isTenor ? 2100 : 3100;
+        bBp.Q.value = 1.6;
+        const bG = ctx.createGain();
+        bG.gain.value = vel * 0.055;
+        breath.connect(bBp);
+        bBp.connect(bG);
+        bG.connect(formantSum);
+        breath.start(t);
+        breath.stop(tailEnd);
+        nodes.push(breath);
+      }
+
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(vel * 0.46, t + attack);
+      env.gain.linearRampToValueAtTime(vel * (isChoir ? 0.46 : 0.52), t + attack);
       env.gain.setTargetAtTime(0.0001, t + dur, release / 3);
 
       formantSum.connect(env);
       env.connect(trackOut);
+      registerStop(env.gain, nodes, release);
+      break;
+    }
 
-      const oscs = [-10, 0, 10].map((d) => {
-        const o = ctx.createOscillator();
-        o.type = 'sawtooth';
-        o.frequency.setValueAtTime(freq, t);
-        o.detune.setValueAtTime(d, t);
-        o.connect(sourceBus);
-        o.start(t);
-        o.stop(tailEnd);
-        return o;
-      });
-      registerStop(env.gain, oscs, release);
+    case 'glass_pad': {
+      // Crystal ambient pad: shimmering upper harmonics + warm velvet sine/triangle wash
+      const attack = Math.min(0.45, dur * 0.45 + 0.08);
+      const release = 0.95;
+      const tailEnd = t + dur + release + 0.25;
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.28, t + attack);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+      env.connect(trackOut);
+
+      const o1 = ctx.createOscillator();
+      o1.type = 'triangle';
+      o1.frequency.setValueAtTime(freq, t);
+
+      const o2 = ctx.createOscillator();
+      o2.type = 'sine';
+      o2.frequency.setValueAtTime(freq * 2.002, t);
+      const g2 = ctx.createGain();
+      g2.gain.value = 0.36;
+
+      const o3 = ctx.createOscillator();
+      o3.type = 'sine';
+      o3.frequency.setValueAtTime(freq * 3.005, t);
+      const g3 = ctx.createGain();
+      g3.gain.value = 0.16;
+
+      o1.connect(env);
+      o2.connect(g2);
+      g2.connect(env);
+      o3.connect(g3);
+      g3.connect(env);
+      o1.start(t);
+      o2.start(t);
+      o3.start(t);
+      o1.stop(tailEnd);
+      o2.stop(tailEnd);
+      o3.stop(tailEnd);
+      registerStop(env.gain, [o1, o2, o3], release);
+      break;
+    }
+
+    case 'synth_reese_bass': {
+      // Dark wide-detuned rolling Reese bass
+      const release = 0.22;
+      const tailEnd = t + dur + release + 0.12;
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = 2.2;
+      lp.frequency.setValueAtTime(Math.min(1100, freq * 5.2), t);
+      lp.frequency.exponentialRampToValueAtTime(Math.max(150, freq * 2.1), t + Math.min(0.4, dur));
+
+      const drive = ctx.createWaveShaper();
+      drive.curve = getSoftDriveCurve(5);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.44, t + 0.018);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+
+      lp.connect(drive);
+      drive.connect(env);
+      env.connect(trackOut);
+
+      const o1 = ctx.createOscillator();
+      o1.type = 'sawtooth';
+      o1.frequency.setValueAtTime(freq, t);
+      o1.detune.setValueAtTime(-22, t);
+
+      const o2 = ctx.createOscillator();
+      o2.type = 'sawtooth';
+      o2.frequency.setValueAtTime(freq, t);
+      o2.detune.setValueAtTime(22, t);
+
+      const sub = ctx.createOscillator();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(freq, t);
+      const sg = ctx.createGain();
+      sg.gain.value = 0.55;
+
+      o1.connect(lp);
+      o2.connect(lp);
+      sub.connect(sg);
+      sg.connect(env);
+
+      o1.start(t);
+      o2.start(t);
+      sub.start(t);
+      o1.stop(tailEnd);
+      o2.stop(tailEnd);
+      sub.stop(tailEnd);
+      registerStop(env.gain, [o1, o2, sub], release);
       break;
     }
 

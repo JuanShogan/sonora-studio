@@ -36,13 +36,14 @@ git push origin main
 | 目录 / 文件 | 职责 |
 | :--- | :--- |
 | `src/types/music.ts` | 核心乐谱模型（`ScoreProject`, `Track`, `NoteEvent`, `InstrumentId`, `TranscriptionOptions`） |
-| `src/data/instruments.ts` | 53 种模拟乐器元数据（流行与爵士 12 / 古典管弦 16 / 国风与世界 14 / 电子合成 11）、GM 音色映射与爵士/堂鼓/TR-808 鼓垫配置 |
+| `src/data/instruments.ts` | 88 种模拟乐器元数据（流行与爵士 22 / 古典管弦 26 / 国风与世界 23 / 电子与人声 17）、GM 音色映射与 4 套打击乐鼓垫（爵士/堂鼓/TR-808/拉丁手鼓） |
 | `src/data/presets.ts` | 5 首内置多轨示范曲（《青花韵》《D 大调卡农》《晴空漫步》《星夜编钟》《小星星》） |
-| `src/audio/karplusStrong.ts` | Karplus-Strong 物理拨弦算法（木/古典/电/失真吉他、尤克里里、大键琴、古筝、古琴、琵琶、扬琴、竖琴） |
-| `src/audio/percussionSynth.ts` | 3 套完整打击乐合成引擎（原声爵士鼓、中国堂鼓民乐打击、TR-808 电子鼓机） |
-| `src/audio/instrumentSynth.ts` | 53 种乐器 Web Audio 物理/共振峰/加性/模态合成器（同时兼容实时 `AudioContext` 与离线 `OfflineAudioContext`） |
+| `src/audio/karplusStrong.ts` | Karplus-Strong 物理拨弦算法（木/十二弦/古典/电/爵士/失真/金属吉他、尤克里里、班卓、曼陀林、大键琴、Clavinet、古筝、古琴、琵琶、中阮、扬琴、西塔琴、竖琴、拨奏弦乐） |
+| `src/audio/percussionSynth.ts` | 4 套完整打击乐合成引擎（原声爵士鼓、中国堂鼓民乐打击、TR-808 电子鼓机、拉丁手鼓打击） |
+| `src/audio/instrumentSynth.ts` | 88 种乐器 Web Audio 物理/共振峰/人声/加性/模态合成器（同时兼容实时 `AudioContext` 与离线 `OfflineAudioContext`） |
 | `src/audio/audioEngine.ts` | 单例音频引擎：音乐厅卷积混响、25ms lookahead 调度器、原声轨零点对齐、模态内 A/B 试听与立体声 WAV 离线渲染 |
 | `src/transcription/fft.ts` | Radix-2 FFT、Lanczos-3 抗混叠重采样、RMS 动态归一化与波形峰值提取 |
+| `src/transcription/timbreClassifier.ts` | 8 维声学音色特征自动匹配器（频谱质心/滚降/平坦度/起音延音/奇偶谐波/神经颤音/鼓组低频衰减），自动匹配最还原原音频的乐器并推荐 Top-3 候选 |
 | `src/transcription/postProcess.ts` | 共享音频后处理：多频段起音与抛物线插值亚帧 BPM 测速、HPSS 鼓组提取、谐波鬼音抑制、Krumhansl 调性检测与声部流畅分轨 |
 | `src/transcription/neuralTranscriber.ts` | Spotify Basic Pitch 本地神经网络扒谱引擎（916 KB 模型置于 `public/models/basic-pitch/`，显式张量释放 + 缓存瞬时重解码） |
 | `src/transcription/audioTranscriber.ts` | 多分辨率 DSP 增强扒谱引擎：8192/2048 双分辨率 STFT、频谱白化、自动音准校准、精确谐波梳、局部动态阈值与维特比旋律追踪 |

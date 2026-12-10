@@ -3,6 +3,11 @@ import { PRESET_SCORES } from '../data/presets';
 import { transcribeAudioSamples } from '../transcription/audioTranscriber';
 import { decodeBasicPitchActivations, decodeNeuralCache } from '../transcription/neuralTranscriber';
 import { computeSharedAudioFeatures } from '../transcription/postProcess';
+import {
+  computeTrackTimbreProfile,
+  matchDrumKitInstrument,
+  matchTrackInstrument,
+} from '../transcription/timbreClassifier';
 import { exportScoreToMidi, parseMidiFile } from '../utils/midiCodec';
 import { midiToFreq, midiToJianpu, midiToStaffPitch } from '../utils/musicTheory';
 
@@ -298,5 +303,85 @@ describe('Basic Pitch Neural Activation Decoder & Instant Cache Redecode', () =>
     );
     expect(res.meta.engineUsed).toBe('neural');
     expect(res.meta.totalNotes).toBeGreaterThanOrEqual(3);
+  });
+
+  it('classifies acoustic timbre profiles into vocals, rock guitar, felt piano, folk, and 808/latin drum kits', () => {
+    const keyC = { tonic: 0, mode: 'major' as const };
+
+    // Expressive soprano vocal with strong vibrato, breath flatness, and sustained envelope
+    const vocalProfile = computeTrackTimbreProfile(
+      Array.from({ length: 10 }, (_, i) => ({
+        midi: 67 + (i % 5),
+        startSec: i * 0.5,
+        durationSec: 0.45,
+        velocity: 0.8,
+        avgCentroidHz: 1850,
+        rolloffHz: 3400,
+        flatness: 0.12,
+        attackSharpness: 0.28,
+        sustainRatio: 0.78,
+        oddRatio: 0.5,
+        upperHarmRatio: 0.52,
+        vibratoCents: 26,
+      })),
+      keyC,
+      0.12
+    );
+    const vocalMatch = matchTrackInstrument(vocalProfile, 'melody');
+    expect(vocalMatch.instrument).toBe('lead_vocal_soprano');
+    expect(vocalMatch.alternatives.length).toBe(3);
+
+    // High-gain rock guitar: bright rolloff, distortion flatness, long sustain
+    const rockProfile = computeTrackTimbreProfile(
+      Array.from({ length: 8 }, (_, i) => ({
+        midi: 57 + (i % 6),
+        startSec: i * 0.4,
+        durationSec: 0.35,
+        velocity: 0.9,
+        avgCentroidHz: 2900,
+        rolloffHz: 5100,
+        flatness: 0.16,
+        attackSharpness: 0.76,
+        sustainRatio: 0.75,
+        oddRatio: 0.54,
+        upperHarmRatio: 0.88,
+        vibratoCents: 10,
+      })),
+      keyC,
+      0.24
+    );
+    const rockMatch = matchTrackInstrument(rockProfile, 'melody');
+    expect(['overdrive_guitar', 'metal_guitar']).toContain(rockMatch.instrument);
+
+    // Drum kit classifier distinguishes TR-808, Latin Percussion, Tanggu, and Acoustic Drum Kit
+    expect(
+      matchDrumKitInstrument({
+        percussiveRatio: 0.42,
+        subKickTailRatio: 0.72,
+        midHandDrumRatio: 0.2,
+        highHatRatio: 0.3,
+        pentatonicRatio: 0.5,
+      }).instrument
+    ).toBe('drum_808');
+
+    expect(
+      matchDrumKitInstrument({
+        percussiveRatio: 0.4,
+        subKickTailRatio: 0.12,
+        midHandDrumRatio: 0.68,
+        highHatRatio: 0.2,
+        pentatonicRatio: 0.4,
+      }).instrument
+    ).toBe('latin_percussion');
+
+    expect(
+      matchDrumKitInstrument({
+        percussiveRatio: 0.38,
+        subKickTailRatio: 0.18,
+        midHandDrumRatio: 0.3,
+        highHatRatio: 0.25,
+        pentatonicRatio: 0.94,
+      }).instrument
+    ).toBe('tanggu');
   });
 });

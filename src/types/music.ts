@@ -1,60 +1,95 @@
 export type InstrumentCategory = 'modern' | 'classical' | 'folk' | 'electronic';
 
 export type InstrumentId =
-  // ===== Modern Band & Jazz (12) =====
+  // ===== Modern Band & Jazz (22) =====
   | 'electric_piano'
+  | 'wurlitzer_ep'
+  | 'clavinet'
   | 'acoustic_guitar'
+  | 'twelve_string_guitar'
   | 'nylon_guitar'
   | 'electric_guitar'
+  | 'jazz_guitar'
   | 'overdrive_guitar'
+  | 'metal_guitar'
   | 'ukulele'
+  | 'banjo'
+  | 'mandolin'
   | 'electric_bass'
+  | 'slap_bass'
   | 'upright_bass'
+  | 'harmonica'
   | 'alto_sax'
+  | 'tenor_sax'
   | 'hammond_organ'
   | 'accordion'
   | 'drum_kit'
-  // ===== Classical Orchestra & Keyboard (16) =====
+  // ===== Classical Orchestra & Keyboard (26) =====
   | 'grand_piano'
+  | 'felt_piano'
   | 'harpsichord'
+  | 'celesta'
   | 'pipe_organ'
   | 'violin'
+  | 'viola'
   | 'cello'
   | 'string_ensemble'
+  | 'pizzicato_strings'
   | 'flute'
   | 'clarinet'
   | 'oboe'
+  | 'bassoon'
   | 'trumpet'
   | 'french_horn'
+  | 'trombone'
+  | 'tuba'
+  | 'brass_section'
   | 'harp'
   | 'marimba'
+  | 'xylophone'
   | 'vibraphone'
   | 'music_box'
+  | 'tubular_bells'
   | 'timpani'
-  // ===== Chinese Folk & World (14) =====
+  // ===== Chinese Folk & World (23) =====
   | 'guzheng'
   | 'guqin'
   | 'pipa'
+  | 'zhongruan'
   | 'yangqin'
   | 'dizi'
   | 'xiao'
+  | 'shakuhachi'
+  | 'hulusi'
+  | 'bawu'
   | 'suona'
   | 'sheng'
   | 'erhu'
   | 'matouqin'
+  | 'pan_flute'
+  | 'ocarina'
+  | 'sitar'
   | 'bianzhong'
   | 'tanggu'
   | 'kalimba'
   | 'handpan'
-  // ===== Electronic & Synth (11) =====
+  | 'steel_drums'
+  | 'latin_percussion'
+  // ===== Electronic, Synth & Vocals (17) =====
+  | 'lead_vocal_soprano'
+  | 'lead_vocal_tenor'
+  | 'choir_pad'
+  | 'lofi_keys'
   | 'synth_lead'
   | 'synth_supersaw'
   | 'synth_pluck'
+  | 'synth_brass'
   | 'synth_pad'
   | 'synth_warm_pad'
-  | 'choir_pad'
+  | 'glass_pad'
   | 'synth_fm_bell'
   | 'synth_sub_bass'
+  | 'synth_reese_bass'
   | 'synth_acid_bass'
   | 'chiptune_lead'
   | 'drum_808';
@@ -161,7 +196,12 @@ export interface TranscriptionAnalysisMeta {
   totalNotes: number;
   waveformPeaks: number[];
   spectrogramPreview: number[][]; // time x freq buckets (0..1)
-  detectedInstrumentHints: { trackName: string; instrument: InstrumentId; reason: string }[];
+  detectedInstrumentHints: {
+    trackName: string;
+    instrument: InstrumentId;
+    reason: string;
+    alternatives?: InstrumentId[];
+  }[];
   engineUsed?: TranscriptionEngine;
   audioTrimStartSec?: number;
   tuningOffsetCents?: number;

@@ -6,39 +6,51 @@ export const CATEGORY_META: Record<
 > = {
   modern: {
     label: '流行与爵士',
-    subtitle: '电钢 · 木/电/古典吉他 · 尤克里里 · 贝斯 · 萨克斯 · 风琴 · 爵士鼓',
+    subtitle: '电钢 · 十二弦/爵士/摇滚/金属吉他 · Slap贝斯 · 口琴 · 萨克斯 · 班卓 · 爵士鼓',
     badgeClass: 'border-[color:var(--line-strong)] text-[color:var(--muted)]',
   },
   classical: {
     label: '古典管弦',
-    subtitle: '三角钢琴 · 管风琴 · 弦乐群 · 铜管 · 木管 · 竖琴 · 颤音琴 · 八音盒',
+    subtitle: '三角/毡布钢琴 · 管风琴 · 钢片琴 · 弦乐群/拨奏 · 铜管合奏 · 长号/大号 · 巴松 · 管钟',
     badgeClass: 'border-[color:var(--line-strong)] text-[color:var(--muted)]',
   },
   folk: {
     label: '国风与世界',
-    subtitle: '古筝 · 古琴 · 琵琶 · 扬琴 · 笛箫 · 唢呐 · 笙 · 二胡 · 马头琴 · 卡林巴 · 手碟',
+    subtitle: '古筝/古琴/琵琶/中阮 · 笛箫/尺八/葫芦丝/巴乌 · 排箫/陶笛 · 西塔琴 · 钢鼓 · 拉丁手鼓',
     badgeClass: 'border-[color:var(--line-strong)] text-[color:var(--muted)]',
   },
   electronic: {
-    label: '电子合成',
-    subtitle: '模拟主音 · 超级锯齿 · Future Pluck · 303 酸味贝斯 · 8-Bit · 合唱铺底 · TR-808',
+    label: '电子与人声',
+    subtitle: '独唱男女声 · 合唱 · Lo-Fi磁带 · 合成铜管 · 玻璃铺底 · Reese/303贝斯 · 8-Bit · TR-808',
     badgeClass: 'border-[color:var(--line-strong)] text-[color:var(--muted)]',
   },
 };
 
 export const INSTRUMENTS: InstrumentDefinition[] = [
-  // ===== Classical Orchestra & Keyboard (16) =====
+  // ===== Classical Orchestra & Keyboard (26) =====
   {
     id: 'grand_piano',
     name: '音乐会三角钢琴',
     englishName: 'Concert Grand Piano',
     category: 'classical',
-    shortLabel: '钢琴',
+    shortLabel: '三角钢琴',
     description: '多泛音共鸣与琴槌瞬态，宽广音域与力度明暗变化，适合独奏与全能伴奏',
     gmProgram: 0,
     defaultClef: 'grand',
     range: [21, 108],
     accentColor: '#f59e0b',
+  },
+  {
+    id: 'felt_piano',
+    name: '毡布柔音钢琴',
+    englishName: 'Intimate Felt Piano',
+    category: 'classical',
+    shortLabel: '柔音钢琴',
+    description: '毛毡阻尼柔暖琴槌与私密近场共鸣，抒情电影配乐、Lo-Fi 与治愈独奏首选',
+    gmProgram: 1,
+    defaultClef: 'grand',
+    range: [24, 103],
+    accentColor: '#d97706',
   },
   {
     id: 'harpsichord',
@@ -51,6 +63,18 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     defaultClef: 'grand',
     range: [29, 89],
     accentColor: '#ca8a04',
+  },
+  {
+    id: 'celesta',
+    name: '交响钢片琴',
+    englishName: 'Orchestral Celesta',
+    category: 'classical',
+    shortLabel: '钢片琴',
+    description: '毛毡敲击钢片的温润梦幻铃音，比八音盒更饱满醇厚，魔法感电影配乐经典',
+    gmProgram: 8,
+    defaultClef: 'treble',
+    range: [60, 108],
+    accentColor: '#38bdf8',
   },
   {
     id: 'pipe_organ',
@@ -75,7 +99,20 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     defaultClef: 'treble',
     range: [55, 100],
     accentColor: '#fb7185',
-    defaultStrings: [55, 62, 69, 76], // G3 D4 A4 E5
+    defaultStrings: [55, 62, 69, 76],
+  },
+  {
+    id: 'viola',
+    name: '独奏中提琴',
+    englishName: 'Solo Viola',
+    category: 'classical',
+    shortLabel: '中提琴',
+    description: '醇厚深沉的木质中音弦乐，衔接小提琴与大提琴之间的温暖叙事声部',
+    gmProgram: 41,
+    defaultClef: 'treble',
+    range: [48, 86],
+    accentColor: '#f43f5e',
+    defaultStrings: [48, 55, 62, 69], // C3 G3 D4 A4
   },
   {
     id: 'cello',
@@ -87,8 +124,8 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     gmProgram: 42,
     defaultClef: 'bass',
     range: [36, 76],
-    accentColor: '#d97706',
-    defaultStrings: [36, 43, 50, 57], // C2 G2 D3 A3
+    accentColor: '#b45309',
+    defaultStrings: [36, 43, 50, 57],
   },
   {
     id: 'string_ensemble',
@@ -103,6 +140,18 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     accentColor: '#e11d48',
   },
   {
+    id: 'pizzicato_strings',
+    name: '拨奏弦乐群',
+    englishName: 'Pizzicato Strings',
+    category: 'classical',
+    shortLabel: '拨奏弦乐',
+    description: '轻盈短促且富有木质弹性的交响弦乐拨奏，俏皮灵动的影视与轻音乐节奏',
+    gmProgram: 45,
+    defaultClef: 'grand',
+    range: [38, 88],
+    accentColor: '#f472b6',
+  },
+  {
     id: 'flute',
     name: '交响长笛',
     englishName: 'Concert Flute',
@@ -112,7 +161,7 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     gmProgram: 73,
     defaultClef: 'treble',
     range: [60, 96],
-    accentColor: '#38bdf8',
+    accentColor: '#0ea5e9',
   },
   {
     id: 'clarinet',
@@ -139,6 +188,18 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     accentColor: '#8b5cf6',
   },
   {
+    id: 'bassoon',
+    name: '巴松管',
+    englishName: 'Orchestral Bassoon',
+    category: 'classical',
+    shortLabel: '巴松管',
+    description: '深沉醇厚带木质双簧颗粒的低音木管，交响低声部与俏皮叙事独白',
+    gmProgram: 70,
+    defaultClef: 'bass',
+    range: [34, 72],
+    accentColor: '#7c2d12',
+  },
+  {
     id: 'trumpet',
     name: '交响小号',
     englishName: 'Concert Trumpet',
@@ -161,6 +222,42 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     defaultClef: 'treble',
     range: [41, 77],
     accentColor: '#b45309',
+  },
+  {
+    id: 'trombone',
+    name: '交响长号',
+    englishName: 'Tenor Trombone',
+    category: 'classical',
+    shortLabel: '长号',
+    description: '宽广饱满的中低音拉管铜管，爵士大乐队与交响强奏核心声部',
+    gmProgram: 57,
+    defaultClef: 'bass',
+    range: [40, 74],
+    accentColor: '#d97706',
+  },
+  {
+    id: 'tuba',
+    name: '交响大号',
+    englishName: 'Concert Tuba',
+    category: 'classical',
+    shortLabel: '大号',
+    description: '厚重雄浑的超低音铜管地基，稳稳托起整支交响乐团与行进管乐',
+    gmProgram: 58,
+    defaultClef: 'bass',
+    range: [28, 58],
+    accentColor: '#92400e',
+  },
+  {
+    id: 'brass_section',
+    name: '交响铜管合奏',
+    englishName: 'Orchestral Brass Section',
+    category: 'classical',
+    shortLabel: '铜管合奏',
+    description: '小号、圆号与长号多层宽声场齐奏，流行 Funk 刺音与史诗配乐气场全开',
+    gmProgram: 61,
+    defaultClef: 'grand',
+    range: [38, 86],
+    accentColor: '#ea580c',
   },
   {
     id: 'harp',
@@ -188,6 +285,18 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     accentColor: '#d97706',
   },
   {
+    id: 'xylophone',
+    name: '明亮木琴',
+    englishName: 'Orchestral Xylophone',
+    category: 'classical',
+    shortLabel: '木琴',
+    description: '硬槌敲击清脆高亮的短促木片音色，俏皮灵动的高音装饰旋律',
+    gmProgram: 13,
+    defaultClef: 'treble',
+    range: [60, 104],
+    accentColor: '#f59e0b',
+  },
+  {
     id: 'vibraphone',
     name: '颤音琴',
     englishName: 'Jazz Vibraphone',
@@ -202,7 +311,7 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
   {
     id: 'music_box',
     name: '八音盒',
-    englishName: 'Music Box / Celesta',
+    englishName: 'Music Box',
     category: 'classical',
     shortLabel: '八音盒',
     description: '晶莹剔透的钢片音梳拨动余韵，纯真治愈的童话与抒情点缀',
@@ -210,6 +319,18 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     defaultClef: 'treble',
     range: [57, 100],
     accentColor: '#ec4899',
+  },
+  {
+    id: 'tubular_bells',
+    name: '教堂管钟',
+    englishName: 'Tubular Bells / Chimes',
+    category: 'classical',
+    shortLabel: '管钟',
+    description: '庄严悠长的重型金属圆管共振，教堂礼钟与电影高潮震撼点睛',
+    gmProgram: 14,
+    defaultClef: 'treble',
+    range: [55, 86],
+    accentColor: '#eab308',
   },
   {
     id: 'timpani',
@@ -224,18 +345,42 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     accentColor: '#991b1b',
   },
 
-  // ===== Modern Band & Jazz (12) =====
+  // ===== Modern Band & Jazz (22) =====
   {
     id: 'electric_piano',
     name: '电钢琴 Rhodes',
     englishName: 'Rhodes Electric Piano',
     category: 'modern',
-    shortLabel: '电钢',
+    shortLabel: 'Rhodes 电钢',
     description: '柔和铃音音叉泛音与经典颤音，流行、R&B、爵士与 Lo-Fi 灵魂音色',
     gmProgram: 4,
     defaultClef: 'grand',
     range: [28, 103],
     accentColor: '#60a5fa',
+  },
+  {
+    id: 'wurlitzer_ep',
+    name: '复古电钢 Wurlitzer',
+    englishName: 'Wurlitzer 200A EP',
+    category: 'modern',
+    shortLabel: 'Wurli 电钢',
+    description: '标志性金属簧片温热咬合感与轻度过载颗粒，灵魂乐、独立流行与摇滚经典',
+    gmProgram: 5,
+    defaultClef: 'grand',
+    range: [33, 96],
+    accentColor: '#3b82f6',
+  },
+  {
+    id: 'clavinet',
+    name: '放克电键 Clavinet',
+    englishName: 'Funk Clavinet D6',
+    category: 'modern',
+    shortLabel: '放克电键',
+    description: '弹跳清脆的电磁拾音拨弦键盘，Funk、Disco 与律动和弦切分核心',
+    gmProgram: 7,
+    defaultClef: 'grand',
+    range: [36, 91],
+    accentColor: '#f97316',
   },
   {
     id: 'acoustic_guitar',
@@ -248,7 +393,20 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     defaultClef: 'treble',
     range: [40, 84],
     accentColor: '#fb923c',
-    defaultStrings: [40, 45, 50, 55, 59, 64], // E2 A2 D3 G3 B3 E4
+    defaultStrings: [40, 45, 50, 55, 59, 64],
+  },
+  {
+    id: 'twelve_string_guitar',
+    name: '十二弦民谣吉他',
+    englishName: '12-String Acoustic Guitar',
+    category: 'modern',
+    shortLabel: '十二弦吉他',
+    description: '双弦八度与微失谐齐鸣，如星河般丰满闪烁的民谣与摇滚扫弦织体',
+    gmProgram: 25,
+    defaultClef: 'treble',
+    range: [40, 84],
+    accentColor: '#f59e0b',
+    defaultStrings: [40, 45, 50, 55, 59, 64],
   },
   {
     id: 'nylon_guitar',
@@ -277,6 +435,19 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     defaultStrings: [40, 45, 50, 55, 59, 64],
   },
   {
+    id: 'jazz_guitar',
+    name: '爵士空心吉他',
+    englishName: 'Hollowbody Jazz Guitar',
+    category: 'modern',
+    shortLabel: '爵士吉他',
+    description: '醇厚圆润的拱面半空心琴颈拾音器音色，丝滑爵士和弦与蓝调即兴',
+    gmProgram: 26,
+    defaultClef: 'treble',
+    range: [40, 86],
+    accentColor: '#b45309',
+    defaultStrings: [40, 45, 50, 55, 59, 64],
+  },
+  {
     id: 'overdrive_guitar',
     name: '摇滚失真吉他',
     englishName: 'Overdrive Rock Guitar',
@@ -290,6 +461,19 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     defaultStrings: [40, 45, 50, 55, 59, 64],
   },
   {
+    id: 'metal_guitar',
+    name: '金属高增益吉他',
+    englishName: 'High-Gain Metal Guitar',
+    category: 'modern',
+    shortLabel: '金属吉他',
+    description: '双级高增益咆哮失真与 V 型中频切削箱体，凶猛强力五度闷音与速弹主音',
+    gmProgram: 30,
+    defaultClef: 'treble',
+    range: [38, 88],
+    accentColor: '#991b1b',
+    defaultStrings: [40, 45, 50, 55, 59, 64],
+  },
+  {
     id: 'ukulele',
     name: '尤克里里',
     englishName: 'Concert Ukulele',
@@ -300,11 +484,37 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     defaultClef: 'treble',
     range: [60, 88],
     accentColor: '#facc15',
-    defaultStrings: [67, 60, 64, 69], // G4 C4 E4 A4
+    defaultStrings: [67, 60, 64, 69],
+  },
+  {
+    id: 'banjo',
+    name: '乡村班卓琴',
+    englishName: '5-String Country Banjo',
+    category: 'modern',
+    shortLabel: '班卓琴',
+    description: '标志性紧绷羊皮鼓面明快鼻音弹拨，乡村、民谣与蓝草欢快节奏',
+    gmProgram: 105,
+    defaultClef: 'treble',
+    range: [50, 86],
+    accentColor: '#eab308',
+    defaultStrings: [67, 50, 55, 59, 62],
+  },
+  {
+    id: 'mandolin',
+    name: '曼陀林',
+    englishName: 'Italian Mandolin',
+    category: 'modern',
+    shortLabel: '曼陀林',
+    description: '高频双弦清脆亮丽的颗粒感弹拨，欧陆民谣、影视与轻快分解伴奏',
+    gmProgram: 25,
+    defaultClef: 'treble',
+    range: [55, 93],
+    accentColor: '#fb7185',
+    defaultStrings: [55, 62, 69, 76],
   },
   {
     id: 'electric_bass',
-    name: '电贝斯',
+    name: '指弹电贝斯',
     englishName: 'Finger Electric Bass',
     category: 'modern',
     shortLabel: '电贝斯',
@@ -313,7 +523,20 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     defaultClef: 'bass',
     range: [28, 67],
     accentColor: '#34d399',
-    defaultStrings: [28, 33, 38, 43], // E1 A1 D2 G2
+    defaultStrings: [28, 33, 38, 43],
+  },
+  {
+    id: 'slap_bass',
+    name: 'Slap 击弦贝斯',
+    englishName: 'Funk Slap Bass',
+    category: 'modern',
+    shortLabel: '击弦贝斯',
+    description: '拇指击弦与金属品丝脆响瞬态，Funk、J-Pop 与 City Pop 强弹性律动',
+    gmProgram: 36,
+    defaultClef: 'bass',
+    range: [28, 67],
+    accentColor: '#10b981',
+    defaultStrings: [28, 33, 38, 43],
   },
   {
     id: 'upright_bass',
@@ -329,16 +552,40 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     defaultStrings: [28, 33, 38, 43],
   },
   {
+    id: 'harmonica',
+    name: '布鲁斯口琴',
+    englishName: 'Blues Harmonica',
+    category: 'modern',
+    shortLabel: '口琴',
+    description: '金属自由簧明亮共振与气息滑音弯音，校园民谣、蓝调与怀旧主旋律神器',
+    gmProgram: 22,
+    defaultClef: 'treble',
+    range: [55, 91],
+    accentColor: '#0ea5e9',
+  },
+  {
     id: 'alto_sax',
     name: '爵士中音萨克斯',
     englishName: 'Jazz Alto Saxophone',
     category: 'modern',
-    shortLabel: '萨克斯',
+    shortLabel: '中音萨克斯',
     description: '醇厚簧片共振峰、微滑起音与性感爵士揉弦，流行与夜色爵士独奏主角',
     gmProgram: 65,
     defaultClef: 'treble',
     range: [49, 85],
     accentColor: '#eab308',
+  },
+  {
+    id: 'tenor_sax',
+    name: '次中音萨克斯',
+    englishName: 'Smooth Tenor Saxophone',
+    category: 'modern',
+    shortLabel: '次中音萨克斯',
+    description: '更低沉磁性、带微弱气声沙哑质感的深情爵士与蓝调萨克斯',
+    gmProgram: 66,
+    defaultClef: 'treble',
+    range: [44, 79],
+    accentColor: '#ca8a04',
   },
   {
     id: 'hammond_organ',
@@ -378,7 +625,7 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     accentColor: '#f97316',
   },
 
-  // ===== Chinese Folk & World (14) =====
+  // ===== Chinese Folk & World (23) =====
   {
     id: 'guzheng',
     name: '古筝',
@@ -403,7 +650,7 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     defaultClef: 'grand',
     range: [41, 84],
     accentColor: '#78716c',
-    defaultStrings: [48, 50, 53, 55, 57, 60, 62], // C3 D3 F3 G3 A3 C4 D4 (正调七弦)
+    defaultStrings: [48, 50, 53, 55, 57, 60, 62],
   },
   {
     id: 'pipa',
@@ -416,7 +663,20 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     defaultClef: 'treble',
     range: [45, 88],
     accentColor: '#f472b6',
-    defaultStrings: [45, 50, 52, 57], // A2 D3 E3 A3
+    defaultStrings: [45, 50, 52, 57],
+  },
+  {
+    id: 'zhongruan',
+    name: '中阮',
+    englishName: 'Chinese Zhongruan',
+    category: 'folk',
+    shortLabel: '中阮',
+    description: '圆润饱满的满月木箱共鸣与温和拨片颗粒，国风合奏中低音弹拨支柱',
+    gmProgram: 106,
+    defaultClef: 'bass',
+    range: [43, 79],
+    accentColor: '#a16207',
+    defaultStrings: [43, 50, 55, 62],
   },
   {
     id: 'yangqin',
@@ -456,6 +716,42 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     accentColor: '#0d9488',
   },
   {
+    id: 'shakuhachi',
+    name: '禅意尺八',
+    englishName: 'Japanese Shakuhachi',
+    category: 'folk',
+    shortLabel: '尺八',
+    description: '标志性强烈气冲起音与苍劲空灵竹管滑奏，东方禅韵与史诗古风独白',
+    gmProgram: 77,
+    defaultClef: 'treble',
+    range: [55, 88],
+    accentColor: '#0f766e',
+  },
+  {
+    id: 'hulusi',
+    name: '葫芦丝',
+    englishName: 'Yunnan Hulusi',
+    category: 'folk',
+    shortLabel: '葫芦丝',
+    description: '柔美甜润的葫芦共鸣腔与绵长微滑铜簧音色，西南民族风情代表',
+    gmProgram: 79,
+    defaultClef: 'treble',
+    range: [58, 84],
+    accentColor: '#22c55e',
+  },
+  {
+    id: 'bawu',
+    name: '民乐巴乌',
+    englishName: 'Chinese Bawu',
+    category: 'folk',
+    shortLabel: '巴乌',
+    description: '温润低回、带铜簧磁性的横吹竹管，宛如低沉版单簧管与葫芦丝融合',
+    gmProgram: 71,
+    defaultClef: 'treble',
+    range: [52, 79],
+    accentColor: '#16a34a',
+  },
+  {
     id: 'suona',
     name: '唢呐',
     englishName: 'Chinese Suona',
@@ -490,7 +786,7 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     defaultClef: 'treble',
     range: [62, 96],
     accentColor: '#ef4444',
-    defaultStrings: [62, 69], // D4 A4
+    defaultStrings: [62, 69],
   },
   {
     id: 'matouqin',
@@ -503,7 +799,44 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     defaultClef: 'bass',
     range: [43, 81],
     accentColor: '#92400e',
-    defaultStrings: [46, 53], // Bb2 F3
+    defaultStrings: [46, 53],
+  },
+  {
+    id: 'pan_flute',
+    name: '空灵排箫',
+    englishName: 'Andean Pan Flute',
+    category: 'folk',
+    shortLabel: '排箫',
+    description: '飘逸轻柔的管口吹气瞬态与清澈木管泛音，自然治愈与新世纪名曲标配',
+    gmProgram: 75,
+    defaultClef: 'treble',
+    range: [57, 93],
+    accentColor: '#06b6d4',
+  },
+  {
+    id: 'ocarina',
+    name: '治愈陶笛',
+    englishName: 'Clay Ocarina',
+    category: 'folk',
+    shortLabel: '陶笛',
+    description: '纯净圆润的亥姆霍兹陶土腔体基音，宫崎骏动漫与民谣纯音乐常见主音',
+    gmProgram: 79,
+    defaultClef: 'treble',
+    range: [60, 91],
+    accentColor: '#38bdf8',
+  },
+  {
+    id: 'sitar',
+    name: '印度西塔琴',
+    englishName: 'Indian Sitar',
+    category: 'folk',
+    shortLabel: '西塔琴',
+    description: '宽泛音金属琴码嗡鸣（Jawari）与标志性拉弦弯音，浓郁神秘异域色彩',
+    gmProgram: 104,
+    defaultClef: 'treble',
+    range: [48, 86],
+    accentColor: '#d97706',
+    defaultStrings: [50, 57, 62, 69, 74],
   },
   {
     id: 'bianzhong',
@@ -554,10 +887,83 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     defaultClef: 'treble',
     range: [48, 84],
     accentColor: '#6366f1',
-    defaultStrings: [50, 57, 58, 60, 62, 64, 65, 69, 72], // D Kurd 9-note scale
+    defaultStrings: [50, 57, 58, 60, 62, 64, 65, 69, 72],
+  },
+  {
+    id: 'steel_drums',
+    name: '热带钢鼓',
+    englishName: 'Caribbean Steelpan',
+    category: 'folk',
+    shortLabel: '钢鼓',
+    description: '明亮清脆的加勒比调音钢桶泛音与欢快橡胶槌击，夏日海岛热带流行必备',
+    gmProgram: 114,
+    defaultClef: 'treble',
+    range: [55, 91],
+    accentColor: '#0ea5e9',
+  },
+  {
+    id: 'latin_percussion',
+    name: '拉丁手鼓打击',
+    englishName: 'Latin Percussion Kit',
+    category: 'folk',
+    shortLabel: '拉丁手鼓',
+    description: '康加鼓、邦戈鼓、沙锤、响木 Claves、阿哥哥铃与天巴鼓全套世界节奏组',
+    gmProgram: 128,
+    isPercussion: true,
+    defaultClef: 'percussion',
+    range: [35, 60],
+    accentColor: '#f59e0b',
   },
 
-  // ===== Electronic & Synth (11) =====
+  // ===== Electronic, Synth & Vocals (17) =====
+  {
+    id: 'lead_vocal_soprano',
+    name: '独唱女声哼唱',
+    englishName: 'Solo Female Vocal (Ooh/Ah)',
+    category: 'electronic',
+    shortLabel: '独唱女声',
+    description: '自然元音共振峰与柔和气声颤音，最适合还原流行女声演唱与哼唱主旋律',
+    gmProgram: 53,
+    defaultClef: 'treble',
+    range: [55, 91],
+    accentColor: '#f472b6',
+  },
+  {
+    id: 'lead_vocal_tenor',
+    name: '温暖男声哼唱',
+    englishName: 'Warm Male Vocal',
+    category: 'electronic',
+    shortLabel: '温暖男声',
+    description: '醇厚中低频男声共振峰与自然滑音起音，精准还原男声流行主唱与清唱录音',
+    gmProgram: 54,
+    defaultClef: 'treble',
+    range: [43, 76],
+    accentColor: '#60a5fa',
+  },
+  {
+    id: 'choir_pad',
+    name: '空灵人声合唱',
+    englishName: 'Ethereal Choir Aahs',
+    category: 'electronic',
+    shortLabel: '人声合唱',
+    description: '多声部共振峰元音滤波（Ah/Oh），圣洁梦幻的人声氛围与史诗背景和声',
+    gmProgram: 52,
+    defaultClef: 'grand',
+    range: [45, 88],
+    accentColor: '#a855f7',
+  },
+  {
+    id: 'lofi_keys',
+    name: 'Lo-Fi 磁带键盘',
+    englishName: 'Lo-Fi Tape Keys',
+    category: 'electronic',
+    shortLabel: 'Lo-Fi 键盘',
+    description: '温暖低通电钢叠加微妙磁带颤动（Wow/Flutter），还原复古治愈与 Hip-Hop 伴奏',
+    gmProgram: 4,
+    defaultClef: 'grand',
+    range: [36, 91],
+    accentColor: '#f59e0b',
+  },
   {
     id: 'synth_lead',
     name: '模拟合成主音',
@@ -595,6 +1001,18 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     accentColor: '#10b981',
   },
   {
+    id: 'synth_brass',
+    name: '复古合成铜管',
+    englishName: '80s Analog Synth Brass',
+    category: 'electronic',
+    shortLabel: '合成铜管',
+    description: '经典 80 年代 Synthwave 与 City Pop 标志性宽阔锯齿滤波铜管和弦',
+    gmProgram: 62,
+    defaultClef: 'grand',
+    range: [36, 88],
+    accentColor: '#fb7185',
+  },
+  {
     id: 'synth_pad',
     name: '氛围合成铺底',
     englishName: 'Atmospheric Synth Pad',
@@ -619,16 +1037,16 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     accentColor: '#fb923c',
   },
   {
-    id: 'choir_pad',
-    name: '空灵人声合唱',
-    englishName: 'Ethereal Choir Aahs',
+    id: 'glass_pad',
+    name: '梦境玻璃铺底',
+    englishName: 'Crystal Glass Pad',
     category: 'electronic',
-    shortLabel: '人声合唱',
-    description: '多声部共振峰元音滤波（Ah/Oh），圣洁梦幻的人声氛围与史诗背景和声',
-    gmProgram: 52,
+    shortLabel: '玻璃铺底',
+    description: '晶莹微闪的高频玻璃泛音与丝绒氛围层，现代电影与空灵纯音乐空间感',
+    gmProgram: 92,
     defaultClef: 'grand',
-    range: [45, 88],
-    accentColor: '#a855f7',
+    range: [48, 96],
+    accentColor: '#67e8f9',
   },
   {
     id: 'synth_fm_bell',
@@ -653,6 +1071,18 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     defaultClef: 'bass',
     range: [24, 60],
     accentColor: '#7c3aed',
+  },
+  {
+    id: 'synth_reese_bass',
+    name: 'Reese 暗黑贝斯',
+    englishName: 'Dark Reese Bass',
+    category: 'electronic',
+    shortLabel: 'Reese 贝斯',
+    description: '宽失谐双锯齿低通拍频滚动低音，赛博朋克、DnB 与现代暗黑流行标配',
+    gmProgram: 39,
+    defaultClef: 'bass',
+    range: [24, 58],
+    accentColor: '#4f46e5',
   },
   {
     id: 'synth_acid_bass',
@@ -742,56 +1172,91 @@ export const TANGGU_PADS: DrumPadSpec[] = [
   { midi: 51, name: '云锣清响', shortName: '云锣', keyHint: ',', color: '#ec4899' },
 ];
 
+export const LATIN_PERCUSSION_PADS: DrumPadSpec[] = [
+  { midi: 36, name: '低音康加 Low Conga', shortName: '低康加', keyHint: 'Z', color: '#ea580c' },
+  { midi: 38, name: '高音康加 Hi Conga', shortName: '高康加', keyHint: 'X', color: '#f97316' },
+  { midi: 42, name: '沙锤 Shaker', shortName: '沙锤', keyHint: 'C', color: '#eab308' },
+  { midi: 46, name: '响木 Claves', shortName: '响木', keyHint: 'V', color: '#84cc16' },
+  { midi: 45, name: '邦戈低鼓 Lo Bongo', shortName: '低邦戈', keyHint: 'B', color: '#14b8a6' },
+  { midi: 48, name: '邦戈高鼓 Hi Bongo', shortName: '高邦戈', keyHint: 'N', color: '#0ea5e9' },
+  { midi: 56, name: '拉丁牛铃 Cowbell', shortName: '牛铃', keyHint: 'M', color: '#8b5cf6' },
+  { midi: 49, name: '阿哥哥双铃 Agogo', shortName: '阿哥哥', keyHint: ',', color: '#ec4899' },
+];
+
 export function mapGmProgramToInstrument(program: number, isChannel10 = false): InstrumentId {
   if (isChannel10) return 'drum_kit';
-  if (program <= 3) return 'grand_piano';
+  if (program === 0) return 'grand_piano';
+  if (program <= 3) return 'felt_piano';
+  if (program === 4) return 'electric_piano';
+  if (program === 5) return 'wurlitzer_ep';
   if (program === 6) return 'harpsichord';
-  if (program <= 7) return 'electric_piano';
-  if (program === 8 || program === 9 || program === 10) return 'music_box';
+  if (program === 7) return 'clavinet';
+  if (program === 8 || program === 9) return 'celesta';
+  if (program === 10) return 'music_box';
   if (program === 11) return 'vibraphone';
-  if (program === 12 || program === 13) return 'marimba';
-  if (program === 14) return 'bianzhong';
+  if (program === 12) return 'marimba';
+  if (program === 13) return 'xylophone';
+  if (program === 14) return 'tubular_bells';
   if (program === 15) return 'yangqin';
   if (program >= 16 && program <= 18) return 'hammond_organ';
   if (program === 19 || program === 20) return 'pipe_organ';
-  if (program >= 21 && program <= 23) return 'accordion';
+  if (program === 21 || program === 23) return 'accordion';
+  if (program === 22) return 'harmonica';
   if (program === 24) return 'nylon_guitar';
   if (program === 25) return 'acoustic_guitar';
-  if (program >= 26 && program <= 28) return 'electric_guitar';
-  if (program >= 29 && program <= 31) return 'overdrive_guitar';
+  if (program === 26) return 'jazz_guitar';
+  if (program === 27 || program === 28) return 'electric_guitar';
+  if (program === 29) return 'overdrive_guitar';
+  if (program === 30 || program === 31) return 'metal_guitar';
   if (program === 32) return 'upright_bass';
-  if (program >= 33 && program <= 37) return 'electric_bass';
+  if (program >= 33 && program <= 35) return 'electric_bass';
+  if (program === 36 || program === 37) return 'slap_bass';
   if (program === 38) return 'synth_sub_bass';
   if (program === 39) return 'synth_acid_bass';
-  if (program === 40 || program === 41) return 'violin';
+  if (program === 40) return 'violin';
+  if (program === 41) return 'viola';
   if (program === 42) return 'cello';
   if (program === 43) return 'matouqin';
+  if (program === 45) return 'pizzicato_strings';
   if (program === 46) return 'harp';
   if (program === 47) return 'timpani';
   if (program >= 48 && program <= 51) return 'string_ensemble';
-  if (program >= 52 && program <= 55) return 'choir_pad';
-  if (program >= 56 && program <= 59) return 'trumpet';
-  if (program >= 60 && program <= 63) return 'french_horn';
-  if (program >= 64 && program <= 67) return 'alto_sax';
-  if (program >= 68 && program <= 70) return 'oboe';
+  if (program === 52) return 'choir_pad';
+  if (program === 53) return 'lead_vocal_soprano';
+  if (program === 54 || program === 55) return 'lead_vocal_tenor';
+  if (program === 56) return 'trumpet';
+  if (program === 57) return 'trombone';
+  if (program === 58 || program === 59) return 'tuba';
+  if (program === 60) return 'french_horn';
+  if (program === 61) return 'brass_section';
+  if (program === 62 || program === 63) return 'synth_brass';
+  if (program === 64 || program === 65) return 'alto_sax';
+  if (program === 66 || program === 67) return 'tenor_sax';
+  if (program === 68 || program === 69) return 'oboe';
+  if (program === 70) return 'bassoon';
   if (program === 71) return 'clarinet';
   if (program === 72) return 'dizi';
-  if (program === 77) return 'xiao';
-  if (program <= 79) return 'flute';
+  if (program === 73 || program === 74) return 'flute';
+  if (program === 75 || program === 76) return 'pan_flute';
+  if (program === 77) return 'shakuhachi';
+  if (program === 78 || program === 79) return 'ocarina';
   if (program === 80) return 'synth_lead';
   if (program === 81) return 'synth_supersaw';
   if (program === 82) return 'synth_pluck';
   if (program <= 87) return 'synth_lead';
   if (program === 88) return 'synth_warm_pad';
+  if (program === 92) return 'glass_pad';
   if (program <= 95) return 'synth_pad';
   if (program >= 96 && program <= 103) return 'synth_fm_bell';
+  if (program === 104) return 'sitar';
   if (program === 105) return 'pipa';
+  if (program === 106) return 'zhongruan';
   if (program === 107) return 'guzheng';
   if (program === 108) return 'kalimba';
   if (program === 109) return 'sheng';
   if (program === 110) return 'erhu';
   if (program === 111) return 'suona';
-  if (program === 114) return 'handpan';
+  if (program === 114) return 'steel_drums';
   if (program >= 112 && program <= 119) return 'tanggu';
   return 'grand_piano';
 }
