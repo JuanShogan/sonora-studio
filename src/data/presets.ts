@@ -103,11 +103,11 @@ function buildFolkQinghua(): ScoreProject {
     timeSignature: { numerator: 4, denominator: 4 },
     keySignature: { tonic: 2, mode: 'major' },
     tracks: [
-      { id: 't_dizi', name: '江南竹笛 · 主旋律', instrument: 'dizi', color: '#2dd4bf', volume: 0.84, pan: -0.1, muted: false, solo: false, transpose: 0, notes: mkNotes('dz', dizi) },
-      { id: 't_guzheng', name: '古筝 · 流水琶音', instrument: 'guzheng', color: '#ec4899', volume: 0.82, pan: 0.22, muted: false, solo: false, transpose: 0, notes: mkNotes('gz', guzheng) },
-      { id: 't_pipa', name: '琵琶 · 弹挑韵律', instrument: 'pipa', color: '#f472b6', volume: 0.7, pan: -0.25, muted: false, solo: false, transpose: 0, notes: mkNotes('pp', pipa) },
-      { id: 't_erhu', name: '二胡 · 弦乐和声', instrument: 'erhu', color: '#ef4444', volume: 0.62, pan: 0.12, muted: false, solo: false, transpose: 0, notes: mkNotes('eh', erhu) },
-      { id: 't_tanggu', name: '堂鼓与木鱼打击', instrument: 'tanggu', color: '#f97316', volume: 0.66, pan: 0, muted: false, solo: false, transpose: 0, notes: mkNotes('tg', tanggu) },
+      { id: 't_dizi', name: '江南竹笛 · 主旋律', instrument: 'dizi', color: '#3d9b85', volume: 0.84, pan: -0.1, muted: false, solo: false, transpose: 0, notes: mkNotes('dz', dizi) },
+      { id: 't_guzheng', name: '古筝 · 流水琶音', instrument: 'guzheng', color: '#ff4f00', volume: 0.82, pan: 0.22, muted: false, solo: false, transpose: 0, notes: mkNotes('gz', guzheng) },
+      { id: 't_pipa', name: '琵琶 · 弹挑韵律', instrument: 'pipa', color: '#d4a359', volume: 0.7, pan: -0.25, muted: false, solo: false, transpose: 0, notes: mkNotes('pp', pipa) },
+      { id: 't_erhu', name: '二胡 · 弦乐和声', instrument: 'erhu', color: '#c9544d', volume: 0.62, pan: 0.12, muted: false, solo: false, transpose: 0, notes: mkNotes('eh', erhu) },
+      { id: 't_tanggu', name: '堂鼓与木鱼打击', instrument: 'tanggu', color: '#9c7853', volume: 0.66, pan: 0, muted: false, solo: false, transpose: 0, notes: mkNotes('tg', tanggu) },
     ],
   };
 }
@@ -177,10 +177,10 @@ function buildClassicalCanon(): ScoreProject {
     timeSignature: { numerator: 4, denominator: 4 },
     keySignature: { tonic: 2, mode: 'major' },
     tracks: [
-      { id: 'c_violin', name: '小提琴 · 首席旋律', instrument: 'violin', color: '#fb7185', volume: 0.82, pan: -0.18, muted: false, solo: false, transpose: 0, notes: mkNotes('vl', violin) },
-      { id: 'c_piano', name: '音乐会三角钢琴', instrument: 'grand_piano', color: '#f59e0b', volume: 0.84, pan: 0.05, muted: false, solo: false, transpose: 0, notes: mkNotes('gp', piano) },
-      { id: 'c_cello', name: '大提琴 · 低音持续', instrument: 'cello', color: '#d97706', volume: 0.78, pan: 0.22, muted: false, solo: false, transpose: 0, notes: mkNotes('cl', cello) },
-      { id: 'c_harp', name: '竖琴 · 晶莹琶音', instrument: 'harp', color: '#facc15', volume: 0.66, pan: -0.25, muted: false, solo: false, transpose: 0, notes: mkNotes('hp', harp) },
+      { id: 'c_violin', name: '小提琴 · 首席旋律', instrument: 'violin', color: '#ff4f00', volume: 0.82, pan: -0.18, muted: false, solo: false, transpose: 0, notes: mkNotes('vl', violin) },
+      { id: 'c_piano', name: '音乐会三角钢琴', instrument: 'grand_piano', color: '#d4a359', volume: 0.84, pan: 0.05, muted: false, solo: false, transpose: 0, notes: mkNotes('gp', piano) },
+      { id: 'c_cello', name: '大提琴 · 低音持续', instrument: 'cello', color: '#6588ad', volume: 0.78, pan: 0.22, muted: false, solo: false, transpose: 0, notes: mkNotes('cl', cello) },
+      { id: 'c_harp', name: '竖琴 · 晶莹琶音', instrument: 'harp', color: '#3d9b85', volume: 0.66, pan: -0.25, muted: false, solo: false, transpose: 0, notes: mkNotes('hp', harp) },
     ],
   };
 }
@@ -275,11 +275,11 @@ function buildModernSunnyBand(): ScoreProject {
     timeSignature: { numerator: 4, denominator: 4 },
     keySignature: { tonic: 0, mode: 'major' },
     tracks: [
-      { id: 'm_lead', name: '模拟合成主音', instrument: 'synth_lead', color: '#22d3ee', volume: 0.74, pan: 0, muted: false, solo: false, transpose: 0, notes: mkNotes('sl', lead) },
-      { id: 'm_ep', name: '电钢琴 Rhodes', instrument: 'electric_piano', color: '#60a5fa', volume: 0.78, pan: -0.22, muted: false, solo: false, transpose: 0, notes: mkNotes('ep', epiano) },
-      { id: 'm_gt', name: '原声木吉他', instrument: 'acoustic_guitar', color: '#fb923c', volume: 0.76, pan: 0.25, muted: false, solo: false, transpose: 0, notes: mkNotes('ag', guitar) },
-      { id: 'm_bs', name: '电贝斯', instrument: 'electric_bass', color: '#34d399', volume: 0.86, pan: 0, muted: false, solo: false, transpose: 0, notes: mkNotes('eb', bass) },
-      { id: 'm_dr', name: '爵士鼓组', instrument: 'drum_kit', color: '#f97316', volume: 0.8, pan: 0, muted: false, solo: false, transpose: 0, notes: mkNotes('dr', drums) },
+      { id: 'm_lead', name: '模拟合成主音', instrument: 'synth_lead', color: '#ff4f00', volume: 0.74, pan: 0, muted: false, solo: false, transpose: 0, notes: mkNotes('sl', lead) },
+      { id: 'm_ep', name: '电钢琴 Rhodes', instrument: 'electric_piano', color: '#6588ad', volume: 0.78, pan: -0.22, muted: false, solo: false, transpose: 0, notes: mkNotes('ep', epiano) },
+      { id: 'm_gt', name: '原声木吉他', instrument: 'acoustic_guitar', color: '#d4a359', volume: 0.76, pan: 0.25, muted: false, solo: false, transpose: 0, notes: mkNotes('ag', guitar) },
+      { id: 'm_bs', name: '电贝斯', instrument: 'electric_bass', color: '#3d9b85', volume: 0.86, pan: 0, muted: false, solo: false, transpose: 0, notes: mkNotes('eb', bass) },
+      { id: 'm_dr', name: '爵士鼓组', instrument: 'drum_kit', color: '#9c7853', volume: 0.8, pan: 0, muted: false, solo: false, transpose: 0, notes: mkNotes('dr', drums) },
     ],
   };
 }

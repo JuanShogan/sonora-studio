@@ -111,10 +111,10 @@ export const StaffView: React.FC<StaffViewProps> = ({
   const isGrand = resolvedClef === 'grand';
   const systemHeight = isGrand ? 196 : 126;
 
-  const inkColor = paperTheme ? '#1c1917' : '#e2e8f0';
-  const staffLineColor = paperTheme ? '#78716c' : '#475569';
-  const barlineColor = paperTheme ? '#44403c' : '#64748b';
-  const activeColor = '#f59e0b';
+  const inkColor = paperTheme ? '#171719' : 'var(--ink)';
+  const staffLineColor = paperTheme ? '#868075' : 'var(--dim)';
+  const barlineColor = paperTheme ? '#3f3c37' : 'var(--muted)';
+  const activeColor = 'var(--accent)';
 
   if (!activeTrack) return null;
 
@@ -202,8 +202,8 @@ export const StaffView: React.FC<StaffViewProps> = ({
           audioEngine.previewNote(activeTrack.instrument, pitchMidi, 0.45, note.velocity);
         }}
       >
-        {/* Active glow halo */}
-        {isActive && <circle cx={x} cy={cy} r={11} fill="rgba(245, 158, 11, 0.25)" />}
+        {/* Active halo */}
+        {isActive && <circle cx={x} cy={cy} r={10} fill="var(--accent)" opacity={0.18} />}
 
         {/* Ledger lines */}
         {ledgerLines.map((ly, li) => (
@@ -230,7 +230,7 @@ export const StaffView: React.FC<StaffViewProps> = ({
             rx={5.8}
             ry={4.1}
             transform={`rotate(-18 ${x} ${cy})`}
-            fill={isWhole || isHalf ? (paperTheme ? '#fbf8f1' : '#121723') : fill}
+            fill={isWhole || isHalf ? (paperTheme ? 'var(--paper-bg)' : 'var(--surface)') : fill}
             stroke={fill}
             strokeWidth={isWhole || isHalf ? 1.8 : 1}
           />
@@ -274,67 +274,62 @@ export const StaffView: React.FC<StaffViewProps> = ({
   };
 
   return (
-    <div className="flex h-full flex-col bg-[#0d111a]">
+    <div className="flex h-full flex-col bg-[var(--well)]">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 bg-[#111622] px-3 py-1.5 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-slate-400">查看五线谱轨：</span>
-          <div className="flex flex-wrap gap-1">
-            {project.tracks.map((tr) => (
-              <button
-                key={tr.id}
-                type="button"
-                onClick={() => onSelectTrack(tr.id)}
-                className={`flex items-center gap-1.5 rounded-md border px-2 py-0.5 transition ${
-                  tr.id === activeTrack.id
-                    ? 'border-amber-400/60 bg-amber-500/15 text-amber-200'
-                    : 'border-slate-800 bg-slate-900/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-                }`}
-              >
-                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: tr.color }} />
-                <span className="max-w-[120px] truncate">{tr.name}</span>
-              </button>
-            ))}
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {project.tracks.map((tr) => (
+            <button
+              key={tr.id}
+              type="button"
+              onClick={() => onSelectTrack(tr.id)}
+              className={`hw-btn h-6 px-2 text-[11px] ${
+                tr.id === activeTrack.id ? '!border-[color:var(--accent)] !text-[color:var(--ink)]' : 'text-[color:var(--muted)]'
+              }`}
+            >
+              <span className="h-2 w-2 rounded-[1px]" style={{ backgroundColor: tr.color }} />
+              <span className="max-w-[120px] truncate">{tr.name}</span>
+            </button>
+          ))}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {!isPercussion && (
             <select
               value={clefMode}
               onChange={(e) => setClefMode(e.target.value as ClefMode)}
-              className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-slate-200 outline-none"
+              className="hw-select h-6 px-2 text-[11px]"
             >
-              <option value="auto">谱表：智能自动</option>
-              <option value="treble">高音谱表 (Treble)</option>
-              <option value="bass">低音谱表 (Bass)</option>
-              <option value="grand">钢琴大谱表 (Grand)</option>
+              <option value="auto">谱表：自动</option>
+              <option value="treble">高音谱表</option>
+              <option value="bass">低音谱表</option>
+              <option value="grand">钢琴大谱表</option>
             </select>
           )}
           <button
             type="button"
             onClick={() => setPaperTheme((v) => !v)}
-            className="flex items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-slate-200 hover:border-amber-400/50"
+            className="hw-btn h-6 px-2 text-[11px]"
           >
-            {paperTheme ? <Moon className="h-3.5 w-3.5 text-sky-300" /> : <Sun className="h-3.5 w-3.5 text-amber-300" />}
-            <span>{paperTheme ? '暗色模式' : '纸质乐谱'}</span>
+            {paperTheme ? <Moon className="h-3 w-3" /> : <Sun className="h-3 w-3" />}
+            <span>{paperTheme ? '机身底' : '宣纸底'}</span>
           </button>
         </div>
       </div>
 
-      {/* Staff Sheet Content */}
+      {/* Editorial Archival Staff Sheet */}
       <div className="flex-1 overflow-auto p-4 sm:p-6">
         <div
-          className={`mx-auto max-w-[1000px] rounded-2xl border p-5 sm:p-7 shadow-2xl transition-colors ${
-            paperTheme
-              ? 'border-amber-200/60 bg-[#fbf8f1] text-stone-900'
-              : 'border-slate-800 bg-[#121723] text-slate-100'
-          }`}
+          className="mx-auto max-w-[1000px] rounded-[4px] border p-5 sm:p-7 shadow-md transition-colors"
+          style={{
+            backgroundColor: paperTheme ? 'var(--paper-bg)' : 'var(--surface)',
+            borderColor: paperTheme ? 'var(--paper-line)' : 'var(--line-strong)',
+            color: paperTheme ? 'var(--paper-ink)' : 'var(--ink)',
+          }}
         >
-          {/* Sheet Title */}
           <div className="mb-4 text-center">
             <h2 className="font-music-serif text-2xl font-bold">{project.title}</h2>
-            <p className={`mt-1 text-xs ${paperTheme ? 'text-stone-500' : 'text-slate-400'}`}>
+            <p className="mt-1 font-mono-num text-[11px] opacity-60">
               {activeTrack.name} · {instDef?.name} · {getKeyInfo(project.keySignature).label} · ♩={project.bpm}
             </p>
           </div>

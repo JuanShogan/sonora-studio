@@ -162,90 +162,86 @@ export const JianpuView: React.FC<JianpuViewProps> = ({
   if (!activeTrack) return null;
 
   return (
-    <div className="flex h-full flex-col bg-[#0d111a]">
+    <div className="flex h-full flex-col bg-[var(--well)]">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 bg-[#111622] px-3 py-1.5 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-slate-400">查看乐谱轨：</span>
-          <div className="flex flex-wrap gap-1">
-            {project.tracks.map((tr) => (
-              <button
-                key={tr.id}
-                type="button"
-                onClick={() => onSelectTrack(tr.id)}
-                className={`flex items-center gap-1.5 rounded-md border px-2 py-0.5 transition ${
-                  tr.id === activeTrack.id
-                    ? 'border-amber-400/60 bg-amber-500/15 text-amber-200'
-                    : 'border-slate-800 bg-slate-900/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-                }`}
-              >
-                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: tr.color }} />
-                <span className="max-w-[120px] truncate">{tr.name}</span>
-              </button>
-            ))}
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {project.tracks.map((tr) => (
+            <button
+              key={tr.id}
+              type="button"
+              onClick={() => onSelectTrack(tr.id)}
+              className={`hw-btn h-6 px-2 text-[11px] ${
+                tr.id === activeTrack.id ? '!border-[color:var(--accent)] !text-[color:var(--ink)]' : 'text-[color:var(--muted)]'
+              }`}
+            >
+              <span className="h-2 w-2 rounded-[1px]" style={{ backgroundColor: tr.color }} />
+              <span className="max-w-[120px] truncate">{tr.name}</span>
+            </button>
+          ))}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <select
             value={barsPerRow}
             onChange={(e) => setBarsPerRow(Number(e.target.value) as 2 | 4)}
-            className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-slate-200 outline-none"
+            className="hw-select h-6 px-2 text-[11px]"
           >
-            <option value={4}>每行 4 小节</option>
-            <option value={2}>每行 2 小节（宽松）</option>
+            <option value={4}>4 小节 / 行</option>
+            <option value={2}>2 小节 / 行</option>
           </select>
 
           <button
             type="button"
             onClick={() => setPaperTheme((v) => !v)}
-            className="flex items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-slate-200 hover:border-amber-400/50"
+            className="hw-btn h-6 px-2 text-[11px]"
           >
-            {paperTheme ? <Moon className="h-3.5 w-3.5 text-sky-300" /> : <Sun className="h-3.5 w-3.5 text-amber-300" />}
-            <span>{paperTheme ? '暗色模式' : '纸质乐谱'}</span>
+            {paperTheme ? <Moon className="h-3 w-3" /> : <Sun className="h-3 w-3" />}
+            <span>{paperTheme ? '机身底' : '宣纸底'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => window.print()}
-            className="flex items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-slate-300 hover:text-white"
+            className="hw-btn h-6 px-2 text-[11px]"
             title="打印简谱"
           >
-            <Printer className="h-3.5 w-3.5" />
+            <Printer className="h-3 w-3" />
             <span>打印</span>
           </button>
         </div>
       </div>
 
-      {/* Sheet Canvas */}
+      {/* Editorial Archival Sheet Canvas */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
         <div
-          className={`mx-auto max-w-5xl rounded-2xl border p-6 sm:p-8 shadow-2xl transition-colors ${
-            paperTheme
-              ? 'border-amber-200/60 bg-[#fbf8f1] text-stone-900'
-              : 'border-slate-800 bg-[#121723] text-slate-100'
-          }`}
+          className="mx-auto max-w-5xl rounded-[4px] border p-6 sm:p-8 shadow-md transition-colors"
+          style={{
+            backgroundColor: paperTheme ? 'var(--paper-bg)' : 'var(--surface)',
+            borderColor: paperTheme ? 'var(--paper-line)' : 'var(--line-strong)',
+            color: paperTheme ? 'var(--paper-ink)' : 'var(--ink)',
+          }}
         >
-          {/* Classic Jianpu Sheet Header */}
+          {/* Classic Engraved Sheet Header */}
           <div className="mb-6 text-center">
             <h2 className="font-music-serif text-2xl font-bold tracking-wide">{project.title}</h2>
-            <p className={`mt-1 text-xs ${paperTheme ? 'text-stone-500' : 'text-slate-400'}`}>
-              {activeTrack.name} · {instDef?.name}
-              {project.subtitle ? ` — ${project.subtitle}` : ''}
-            </p>
             <div
-              className={`mt-4 flex flex-wrap items-center justify-between border-b pb-3 text-sm font-medium ${
-                paperTheme ? 'border-stone-300/80 text-stone-700' : 'border-slate-700/80 text-slate-300'
-              }`}
+              className="mt-4 flex flex-wrap items-center justify-between border-b pb-2.5 text-sm font-medium"
+              style={{
+                borderColor: paperTheme ? 'var(--paper-line)' : 'var(--line-strong)',
+                color: paperTheme ? 'var(--paper-muted)' : 'var(--muted)',
+              }}
             >
-              <div className="flex items-center gap-4 font-music-serif">
+              <div className="flex items-center gap-4 font-music-serif" style={{ color: paperTheme ? 'var(--paper-ink)' : 'var(--ink)' }}>
                 <span className="text-base font-bold">{keyInfo.jianpuLabel}</span>
                 <span>
                   {numerator}/{denominator}
                 </span>
-                <span className="font-mono-num">♩ = {project.bpm}</span>
+                <span className="font-mono-num text-xs">♩ = {project.bpm}</span>
               </div>
-              <div className="text-xs opacity-75">点击任意音符可试听并跳转播放位置</div>
+              <div className="text-xs">
+                {activeTrack.name} · {instDef?.name}
+              </div>
             </div>
           </div>
 
@@ -269,37 +265,30 @@ export const JianpuView: React.FC<JianpuViewProps> = ({
                   className={`relative flex min-h-[76px] cursor-pointer items-center justify-around px-2.5 py-2 transition ${
                     isRowStart
                       ? paperTheme
-                        ? 'border-l-2 border-stone-700'
-                        : 'border-l-2 border-slate-500'
+                        ? 'border-l-2 border-[#2a2926]'
+                        : 'border-l-2 border-[color:var(--line-strong)]'
                       : ''
                   } ${
                     isLastBar
                       ? paperTheme
-                        ? 'border-r-4 border-double border-stone-800'
-                        : 'border-r-4 border-double border-slate-400'
+                        ? 'border-r-4 border-double border-[#1c1b19]'
+                        : 'border-r-4 border-double border-[color:var(--ink)]'
                       : paperTheme
-                        ? 'border-r border-stone-400/90'
-                        : 'border-r border-slate-700'
-                  } ${
-                    isCurrentBar
-                      ? paperTheme
-                        ? 'bg-amber-200/45 ring-1 ring-amber-400/70'
-                        : 'bg-amber-500/15 ring-1 ring-amber-400/50'
-                      : paperTheme
-                        ? 'hover:bg-amber-100/40'
-                        : 'hover:bg-slate-800/40'
+                        ? 'border-r border-[#b5afa2]'
+                        : 'border-r border-[color:var(--line-strong)]'
                   }`}
+                  style={{
+                    backgroundColor: isCurrentBar
+                      ? 'color-mix(in srgb, var(--accent) 12%, transparent)'
+                      : undefined,
+                  }}
                 >
-                  {/* Measure Number */}
                   <span
-                    className={`absolute top-0.5 left-1.5 font-mono-num text-[10px] ${
-                      paperTheme ? 'text-stone-400' : 'text-slate-500'
-                    }`}
+                    className="absolute top-0.5 left-1.5 font-mono-num text-[9px] opacity-45"
                   >
                     {m.index + 1}
                   </span>
 
-                  {/* Tokens inside measure */}
                   {m.tokens.map((tok, tIdx) => {
                     const isActive =
                       isPlaying &&
@@ -323,17 +312,16 @@ export const JianpuView: React.FC<JianpuViewProps> = ({
                             );
                           }
                         }}
-                        className={`flex items-center gap-1 rounded px-1 py-0.5 transition ${
+                        className="flex items-center gap-1 rounded-[2px] px-1 py-0.5 transition"
+                        style={
                           isActive
-                            ? paperTheme
-                              ? 'scale-110 bg-amber-500 text-white shadow-sm'
-                              : 'scale-110 bg-amber-400 text-slate-950 shadow-md shadow-amber-500/40'
-                            : ''
-                        }`}
+                            ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
+                            : undefined
+                        }
                       >
                         <div className="flex flex-col items-center leading-none">
                           {tok.isRest ? (
-                            <span className="font-music-serif text-xl font-bold opacity-55">0</span>
+                            <span className="font-music-serif text-xl font-bold opacity-50">0</span>
                           ) : isPercussion ? (
                             <div className="flex flex-col items-center">
                               <span className="text-[9px] opacity-70">
@@ -349,7 +337,6 @@ export const JianpuView: React.FC<JianpuViewProps> = ({
                                 const lowDots = Math.max(0, Math.min(2, -pitch.octaveOffset));
                                 return (
                                   <div key={n.id} className="relative flex flex-col items-center">
-                                    {/* High octave dots */}
                                     <div className="flex h-2.5 flex-col items-center justify-end gap-[1px]">
                                       {Array.from({ length: highDots }).map((_, i) => (
                                         <span
@@ -358,16 +345,14 @@ export const JianpuView: React.FC<JianpuViewProps> = ({
                                         />
                                       ))}
                                     </div>
-                                    {/* Main degree digit + accidental */}
                                     <div className="relative flex items-start font-music-serif text-xl font-bold leading-none">
                                       {pitch.accidental && (
-                                        <span className="mr-[1px] -mt-1 text-[11px] font-sans font-bold">
+                                        <span className="mr-[1px] -mt-1 font-sans text-[11px] font-bold">
                                           {pitch.accidental === '#' ? '♯' : '♭'}
                                         </span>
                                       )}
                                       <span>{pitch.degree}</span>
                                     </div>
-                                    {/* Low octave dots */}
                                     {lowDots > 0 && (
                                       <div className="mt-[2px] flex flex-col items-center gap-[1px]">
                                         {Array.from({ length: lowDots }).map((_, i) => (
@@ -384,7 +369,6 @@ export const JianpuView: React.FC<JianpuViewProps> = ({
                             </div>
                           )}
 
-                          {/* Duration Underlines (1/8 = single, 1/16 = double) */}
                           {tok.underlines > 0 && (
                             <div className="mt-[2px] flex w-full min-w-[14px] flex-col gap-[2px]">
                               <span className="block h-[1.5px] w-full bg-current" />
@@ -395,10 +379,8 @@ export const JianpuView: React.FC<JianpuViewProps> = ({
                           )}
                         </div>
 
-                        {/* Augmentation dot */}
                         {tok.dotted && <span className="text-base font-bold leading-none">·</span>}
 
-                        {/* Sustain dashes for half / whole notes */}
                         {tok.dashes > 0 && (
                           <div className="flex items-center gap-1.5 pl-1 font-bold opacity-80">
                             {Array.from({ length: tok.dashes }).map((_, di) => (

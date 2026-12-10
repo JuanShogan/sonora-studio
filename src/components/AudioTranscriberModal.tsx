@@ -99,23 +99,23 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
         for (let r = 0; r < rows; r++) {
           const v = spec[c][r];
           if (v < 0.08) continue;
-          // Deep indigo -> amber -> warm white spectrogram palette
-          const red = Math.min(255, Math.floor(v * 340));
-          const green = Math.min(255, Math.floor(Math.pow(v, 1.5) * 230));
-          const blue = Math.min(255, Math.floor((1 - v) * 140 + v * 90));
-          ctx.fillStyle = `rgba(${red}, ${green}, ${blue}, ${Math.min(0.95, v * 1.1)})`;
+          // Precision hardware OLED monochrome-to-signal-orange heatmap
+          const red = Math.min(255, Math.floor(v > 0.45 ? 255 : v * 460));
+          const green = Math.min(255, Math.floor(v > 0.65 ? (v - 0.5) * 320 : v * 165));
+          const blue = Math.min(255, Math.floor(v > 0.8 ? (v - 0.75) * 400 : v * 50));
+          ctx.fillStyle = `rgba(${red}, ${green}, ${blue}, ${Math.min(0.95, v * 1.05)})`;
           ctx.fillRect(c * cellW, h - (r + 1) * cellH, Math.ceil(cellW), Math.ceil(cellH));
         }
       }
     }
 
-    // Overlay subtle waveform silhouette at bottom
+    // Subtle ivory waveform trace at bottom
     const peaks = result.meta.waveformPeaks;
     if (peaks.length > 0) {
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
-      ctx.lineWidth = 1.3;
+      ctx.strokeStyle = 'rgba(242, 241, 237, 0.72)';
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      const midY = h * 0.84;
+      const midY = h * 0.86;
       for (let i = 0; i < peaks.length; i++) {
         const x = (i / (peaks.length - 1)) * w;
         const amp = peaks[i] * (h * 0.14);
@@ -265,32 +265,29 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
-        className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-700/80 bg-[#111622] shadow-2xl"
+        className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-[6px] border border-[color:var(--line-strong)] bg-[var(--surface)] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-[color:var(--line)] px-5 py-3.5">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400 ring-1 ring-amber-400/30">
-              <AudioLines className="h-5 w-5" />
-            </div>
-            <div>
-              <h3 className="text-base font-semibold text-white">智能音频识别扒谱 & MIDI 导入</h3>
-              <p className="text-xs text-slate-400">
-                纯浏览器本地 DSP 引擎（HPSS 谐波打击分离 + 迭代谐波梳多音高追踪 + 自动调性/测速/分轨）
-              </p>
-            </div>
+            <AudioLines className="h-4 w-4 text-[color:var(--accent)]" />
+            <h3 className="text-sm font-semibold text-[color:var(--ink)]">音频扒谱 / MIDI 导入</h3>
+            <span className="hidden font-mono-num text-[10px] text-[color:var(--dim)] sm:inline">
+              // DSP TRANSCRIBER · LOCAL WORKER
+            </span>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+            className="hw-btn h-7 w-7"
+            aria-label="关闭"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
@@ -306,14 +303,14 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                 if (f) void handleFileSelected(f);
               }}
               onClick={() => fileInputRef.current?.click()}
-              className="md:col-span-2 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-700 bg-[#0d121d] px-4 py-6 text-center transition hover:border-amber-400/70 hover:bg-[#131a29]"
+              className="md:col-span-2 flex cursor-pointer flex-col items-center justify-center rounded-[4px] border border-dashed border-[color:var(--line-strong)] bg-[var(--well)] px-4 py-6 text-center transition hover:border-[color:var(--accent)]"
             >
-              <Upload className="h-7 w-7 text-amber-400" />
-              <div className="mt-2 text-sm font-medium text-slate-100">
-                拖拽或点击选择音乐文件进行扒谱
+              <Upload className="h-6 w-6 text-[color:var(--accent)]" />
+              <div className="mt-2 text-xs font-semibold text-[color:var(--ink)]">
+                拖入或点击选择音频 / MIDI 文件
               </div>
-              <div className="mt-1 text-xs text-slate-400">
-                支持 MP3 / WAV / OGG / M4A / FLAC 音频自动识别，也支持直接导入标准 MIDI (.mid)
+              <div className="mt-1 font-mono-num text-[11px] text-[color:var(--dim)]">
+                MP3 · WAV · OGG · M4A · FLAC · MID
               </div>
               <input
                 ref={fileInputRef}
@@ -328,27 +325,25 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
               />
             </div>
 
-            <div className="flex flex-col justify-between gap-2.5">
+            <div className="flex flex-col justify-between gap-2">
               <button
                 type="button"
                 onClick={() => void toggleMicRecording()}
                 disabled={isAnalyzing}
-                className={`flex flex-1 flex-col items-center justify-center rounded-xl border px-3 py-3 text-center transition ${
-                  isMicRecording
-                    ? 'animate-pulse border-rose-500 bg-rose-500/20 text-rose-100'
-                    : 'border-slate-700/80 bg-[#151c2c] text-slate-200 hover:border-rose-400/60 hover:bg-[#1a2235]'
+                className={`hw-btn flex-1 flex-col py-3 ${
+                  isMicRecording ? '!border-[color:var(--danger)] !bg-[var(--danger)] !text-white' : ''
                 }`}
               >
                 {isMicRecording ? (
                   <>
-                    <Square className="h-5 w-5 fill-rose-400 text-rose-400" />
-                    <span className="mt-1.5 text-xs font-semibold">停止录音 ({micSeconds}s)</span>
+                    <Square className="h-4 w-4 fill-current" />
+                    <span className="font-mono-num text-xs">停止录音 ({micSeconds}s)</span>
                   </>
                 ) : (
                   <>
-                    <Mic className="h-5 w-5 text-rose-400" />
-                    <span className="mt-1.5 text-xs font-semibold">麦克风哼唱 / 实录扒谱</span>
-                    <span className="mt-0.5 text-[10px] text-slate-400">清唱或实录乐器即刻转谱</span>
+                    <Mic className="h-4 w-4 text-[color:var(--accent)]" />
+                    <span className="text-xs font-semibold">麦克风实录扒谱</span>
+                    <span className="text-[10px] text-[color:var(--dim)]">哼唱或乐器即录即转</span>
                   </>
                 )}
               </button>
@@ -357,68 +352,68 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                 type="button"
                 onClick={() => void handleGenerateDemoAudio()}
                 disabled={isAnalyzing || isMicRecording}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2.5 text-xs font-medium text-amber-200 transition hover:bg-amber-500/20"
+                className="hw-btn h-9 px-3 text-xs"
               >
-                <Wand2 className="h-4 w-4 text-amber-400" />
-                <span>无素材？一键生成测试音频体验扒谱</span>
+                <Wand2 className="h-3.5 w-3.5 text-[color:var(--accent)]" />
+                <span>生成测试音频体验扒谱</span>
               </button>
             </div>
           </div>
 
           {/* Recognition Parameters */}
-          <div className="rounded-xl border border-slate-800 bg-[#0d121d] p-4">
+          <div className="rounded-[4px] border border-[color:var(--line)] bg-[var(--bg)] p-3.5">
             <div className="mb-3 flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
-                <SlidersHorizontal className="h-3.5 w-3.5 text-amber-400" />
-                <span>识别引擎参数设置</span>
+              <div className="flex items-center gap-1.5 font-mono-num text-[11px] font-semibold tracking-wider text-[color:var(--muted)] uppercase">
+                <SlidersHorizontal className="h-3.5 w-3.5 text-[color:var(--accent)]" />
+                <span>识别参数</span>
               </div>
               {audioBuffer && !isAnalyzing && (
                 <button
                   type="button"
                   onClick={() => void analyzeBuffer(audioBuffer, fileName, options)}
-                  className="flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1 text-xs font-semibold text-slate-950 hover:bg-amber-400"
+                  className="hw-btn-accent flex h-7 items-center gap-1 px-2.5 text-[11px]"
                 >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span>按新参数重新识别</span>
+                  <Sparkles className="h-3 w-3" />
+                  <span>重新识别</span>
                 </button>
               )}
             </div>
 
             <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
               <label className="flex flex-col gap-1">
-                <span className="text-slate-400">分轨识别模式</span>
+                <span className="text-[11px] text-[color:var(--muted)]">分轨模式</span>
                 <select
                   value={options.mode}
                   onChange={(e) =>
                     setOptions((o) => ({ ...o, mode: e.target.value as TranscriptionMode }))
                   }
-                  className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 outline-none focus:border-amber-400"
+                  className="hw-select px-2 py-1.5 text-xs"
                 >
-                  <option value="multitrack">智能多轨分离（旋律/和声/贝斯）</option>
-                  <option value="piano">全音域钢琴单轨（多音和弦）</option>
-                  <option value="melody">纯净主旋律（适合人声/独奏）</option>
+                  <option value="multitrack">智能多轨分离</option>
+                  <option value="piano">全音域钢琴单轨</option>
+                  <option value="melody">纯净主旋律</option>
                 </select>
               </label>
 
               <label className="flex flex-col gap-1">
-                <span className="text-slate-400">节奏量化对齐</span>
+                <span className="text-[11px] text-[color:var(--muted)]">量化网格</span>
                 <select
                   value={options.quantizeGrid}
                   onChange={(e) =>
                     setOptions((o) => ({ ...o, quantizeGrid: Number(e.target.value) as 0 | 0.25 | 0.5 }))
                   }
-                  className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 outline-none focus:border-amber-400"
+                  className="hw-select px-2 py-1.5 text-xs"
                 >
-                  <option value={0.25}>十六分音符 (1/16 拍)</option>
-                  <option value={0.5}>八分音符 (1/8 拍 · 谱面更整洁)</option>
-                  <option value={0}>自由节奏（保留原始演奏起伏）</option>
+                  <option value={0.25}>1/16 拍</option>
+                  <option value={0.5}>1/8 拍</option>
+                  <option value={0}>自由节奏</option>
                 </select>
               </label>
 
               <label className="flex flex-col gap-1">
-                <span className="flex justify-between text-slate-400">
-                  <span>音符灵敏度</span>
-                  <span className="font-mono-num text-amber-300">{Math.round(options.sensitivity * 100)}%</span>
+                <span className="flex justify-between text-[11px] text-[color:var(--muted)]">
+                  <span>灵敏度</span>
+                  <span className="font-mono-num text-[color:var(--accent)]">{Math.round(options.sensitivity * 100)}%</span>
                 </span>
                 <input
                   type="range"
@@ -427,30 +422,30 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                   step={0.02}
                   value={options.sensitivity}
                   onChange={(e) => setOptions((o) => ({ ...o, sensitivity: Number(e.target.value) }))}
-                  className="mt-1 accent-amber-400"
+                  className="hw-fader mt-1"
                 />
               </label>
 
               <div className="flex flex-col justify-center gap-1.5">
-                <label className="flex cursor-pointer items-center gap-2 text-slate-300">
+                <label className="flex cursor-pointer items-center gap-2 text-[11px] text-[color:var(--ink)]">
                   <input
                     type="checkbox"
                     checked={options.detectDrums}
                     onChange={(e) => setOptions((o) => ({ ...o, detectDrums: e.target.checked }))}
-                    className="h-3.5 w-3.5 accent-amber-400"
+                    className="h-3.5 w-3.5 accent-[var(--accent)]"
                   />
-                  <span>提取打击乐鼓组轨 (HPSS)</span>
+                  <span>提取鼓组 (HPSS)</span>
                 </label>
-                <div className="flex items-center justify-between text-[11px] text-slate-400">
-                  <span>最大复音数</span>
+                <div className="flex items-center justify-between text-[11px] text-[color:var(--muted)]">
+                  <span>最大复音</span>
                   <select
                     value={options.maxPolyphony}
                     onChange={(e) => setOptions((o) => ({ ...o, maxPolyphony: Number(e.target.value) }))}
-                    className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-slate-200"
+                    className="hw-select px-1.5 py-0.5 font-mono-num text-[11px]"
                   >
                     {[1, 2, 3, 4, 5].map((n) => (
                       <option key={n} value={n}>
-                        {n} 声部
+                        {n}
                       </option>
                     ))}
                   </select>
@@ -461,48 +456,48 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
 
           {/* Error Banner */}
           {error && (
-            <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
+            <div className="rounded-[4px] border border-[color:var(--danger)] bg-[var(--danger)]/10 px-3.5 py-2.5 text-xs text-[color:var(--danger)]">
               {error}
             </div>
           )}
 
           {/* Progress Bar */}
           {isAnalyzing && progress && (
-            <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
+            <div className="hw-oled p-3.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="flex items-center gap-2 font-medium text-amber-200">
-                  <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
+                <span className="flex items-center gap-2 text-[color:var(--oled-ink)]">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[color:var(--accent)]" />
                   <span>{progress.detail}</span>
                 </span>
-                <span className="font-mono-num text-amber-300">{progress.progress}%</span>
+                <span className="font-mono-num text-[color:var(--accent)]">{progress.progress}%</span>
               </div>
-              <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-800">
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-[1px] bg-white/10">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-amber-500 to-sky-400 transition-all duration-300"
+                  className="h-full bg-[var(--accent)] transition-all duration-300"
                   style={{ width: `${progress.progress}%` }}
                 />
               </div>
             </div>
           )}
 
-          {/* Result Preview Card */}
+          {/* Result Preview */}
           {result && !isAnalyzing && (
-            <div className="space-y-3 rounded-xl border border-emerald-500/30 bg-[#0d141d] p-4">
+            <div className="space-y-3 rounded-[4px] border border-[color:var(--line-strong)] bg-[var(--bg)] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+                <div className="flex items-center gap-2.5">
+                  <CheckCircle2 className="h-4 w-4 text-[color:var(--ok)]" />
                   <div>
-                    <div className="flex items-center gap-2 text-sm font-semibold text-white">
-                      <FileAudio className="h-4 w-4 text-sky-400" />
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[color:var(--ink)]">
+                      <FileAudio className="h-3.5 w-3.5 text-[color:var(--muted)]" />
                       <span>{fileName}</span>
                     </div>
-                    <div className="mt-0.5 text-xs text-slate-400">
-                      时长 {result.meta.durationSeconds.toFixed(1)} 秒 · 测速{' '}
-                      <strong className="text-amber-300">{result.meta.detectedBpm} BPM</strong> · 调性{' '}
-                      <strong className="text-sky-300">
+                    <div className="mt-0.5 font-mono-num text-[11px] text-[color:var(--muted)]">
+                      {result.meta.durationSeconds.toFixed(1)}s ·{' '}
+                      <strong className="text-[color:var(--accent)]">{result.meta.detectedBpm} BPM</strong> ·{' '}
+                      <strong className="text-[color:var(--ink)]">
                         {getKeyInfo(result.meta.detectedKey).label} ({getKeyInfo(result.meta.detectedKey).jianpuLabel})
                       </strong>{' '}
-                      · 共识别 <strong className="text-emerald-300">{result.meta.totalNotes}</strong> 个音符
+                      · {result.meta.totalNotes} 音符
                     </div>
                   </div>
                 </div>
@@ -511,33 +506,29 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                   <button
                     type="button"
                     onClick={toggleOriginalPlay}
-                    className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-                      isPlayingOriginal
-                        ? 'border-sky-400 bg-sky-500/20 text-sky-200'
-                        : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-sky-400/60'
+                    className={`hw-btn h-7 px-2.5 text-xs ${
+                      isPlayingOriginal ? '!border-[color:var(--accent)] !text-[color:var(--accent)]' : ''
                     }`}
                   >
                     {isPlayingOriginal ? (
                       <>
-                        <Square className="h-3.5 w-3.5 fill-current" />
+                        <Square className="h-3 w-3 fill-current" />
                         <span>停止原音频</span>
                       </>
                     ) : (
                       <>
-                        <Play className="h-3.5 w-3.5 fill-current" />
-                        <span>试听原始音频</span>
+                        <Play className="h-3 w-3 fill-current" />
+                        <span>试听原音频</span>
                       </>
                     )}
                   </button>
                 )}
               </div>
 
-              {/* Spectrogram + Waveform Canvas */}
-              <div className="overflow-hidden rounded-lg border border-slate-800">
-                <canvas ref={specCanvasRef} width={780} height={110} className="block h-[110px] w-full" />
+              <div className="overflow-hidden rounded-[3px] border border-[color:var(--line-strong)] bg-[#08090b]">
+                <canvas ref={specCanvasRef} width={780} height={106} className="block h-[106px] w-full" />
               </div>
 
-              {/* Track Breakdown */}
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {result.project.tracks.map((tr, idx) => {
                   const hint = result.meta.detectedInstrumentHints[idx];
@@ -545,18 +536,18 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                   return (
                     <div
                       key={tr.id}
-                      className="flex items-center justify-between rounded-lg border border-slate-800 bg-[#131b2a] px-3 py-2 text-xs"
+                      className="flex items-center justify-between rounded-[3px] border border-[color:var(--line)] bg-[var(--surface)] px-3 py-2 text-xs"
                     >
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 font-medium text-slate-100">
-                          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: tr.color }} />
+                        <div className="flex items-center gap-1.5 font-medium text-[color:var(--ink)]">
+                          <span className="h-2 w-2 shrink-0 rounded-[1px]" style={{ backgroundColor: tr.color }} />
                           <span className="truncate">{tr.name}</span>
                         </div>
-                        <div className="mt-0.5 truncate text-[11px] text-slate-400">
-                          推荐音色：{inst?.name} {hint ? `· ${hint.reason}` : ''}
+                        <div className="mt-0.5 truncate text-[11px] text-[color:var(--muted)]">
+                          {inst?.name} {hint ? `· ${hint.reason}` : ''}
                         </div>
                       </div>
-                      <span className="ml-2 shrink-0 rounded bg-slate-900 px-2 py-0.5 font-mono-num text-[11px] text-amber-300">
+                      <span className="ml-2 shrink-0 font-mono-num text-[11px] text-[color:var(--accent)]">
                         {tr.notes.length} 音符
                       </span>
                     </div>
@@ -564,12 +555,11 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                 })}
               </div>
 
-              {/* Load CTA */}
-              <div className="flex items-center justify-end gap-2 pt-2">
+              <div className="flex items-center justify-end gap-2 pt-1">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-xl border border-slate-700 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
+                  className="hw-btn h-8 px-3.5"
                 >
                   取消
                 </button>
@@ -580,10 +570,10 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                     onImportProject(result.project);
                     onClose();
                   }}
-                  className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-5 py-2 text-xs font-bold text-slate-950 shadow-lg shadow-amber-500/20 hover:brightness-110"
+                  className="hw-btn-accent flex h-8 items-center gap-1.5 px-4"
                 >
                   <Play className="h-3.5 w-3.5 fill-current" />
-                  <span>载入工作站并开始演奏与编谱</span>
+                  <span>载入工作站演奏</span>
                 </button>
               </div>
             </div>

@@ -235,7 +235,7 @@ export const PianoRollView: React.FC<PianoRollViewProps> = ({
 
   if (!activeTrack) {
     return (
-      <div className="flex h-full items-center justify-center text-slate-400">
+      <div className="flex h-full items-center justify-center text-xs text-[color:var(--muted)]">
         请先在左侧添加或选择一个乐器轨
       </div>
     );
@@ -316,61 +316,60 @@ export const PianoRollView: React.FC<PianoRollViewProps> = ({
   const subStepPx = Math.max(8, beatWidth * (snapGrid > 0 ? snapGrid : 0.25));
 
   return (
-    <div className="flex h-full flex-col bg-[#0d111a]">
-      {/* Piano Roll Sub-Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 bg-[#111622] px-3 py-1.5 text-xs">
+    <div className="flex h-full flex-col bg-[var(--well)]">
+      {/* Compact Technical Sub-Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1.5">
             <span
-              className="inline-block h-2.5 w-2.5 rounded-full"
+              className="inline-block h-2 w-2 rounded-[1px]"
               style={{ backgroundColor: activeTrack.color }}
             />
-            <span className="font-medium text-slate-200">{activeTrack.name}</span>
-            <span className="text-slate-500">({activeTrack.notes.length} 音符)</span>
+            <span className="font-medium text-[color:var(--ink)]">{activeTrack.name}</span>
+            <span className="font-mono-num text-[10px] text-[color:var(--dim)]">
+              {activeTrack.notes.length}N
+            </span>
           </div>
 
-          <div className="h-3.5 w-px bg-slate-800" />
+          <span className="h-3.5 w-px bg-[var(--line-strong)]" />
 
-          <label className="flex items-center gap-1.5 text-slate-400">
-            <Grid className="h-3.5 w-3.5 text-amber-400" />
-            <span>吸附</span>
+          <label className="flex items-center gap-1.5 text-[color:var(--muted)]" title="网格对齐精度">
+            <Grid className="h-3.5 w-3.5 text-[color:var(--dim)]" />
             <select
               value={snapGrid}
               onChange={(e) => setSnapGrid(Number(e.target.value))}
-              className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-slate-200 outline-none focus:border-amber-400"
+              className="hw-select px-1.5 py-0.5 font-mono-num text-[11px]"
             >
-              <option value={1}>1/4 拍</option>
-              <option value={0.5}>1/8 拍</option>
-              <option value={0.25}>1/16 拍</option>
-              <option value={0}>自由</option>
+              <option value={1}>1/4</option>
+              <option value={0.5}>1/8</option>
+              <option value={0.25}>1/16</option>
+              <option value={0}>FREE</option>
             </select>
           </label>
 
-          <label className="flex items-center gap-1.5 text-slate-400">
-            <span>笔刷时值</span>
+          <label className="flex items-center gap-1.5 text-[color:var(--muted)]" title="新建音符默认时值">
+            <span className="text-[11px]">时值</span>
             <select
               value={drawDuration}
               onChange={(e) => setDrawDuration(Number(e.target.value))}
-              className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-slate-200 outline-none focus:border-amber-400"
+              className="hw-select px-1.5 py-0.5 font-mono-num text-[11px]"
             >
-              <option value={2}>二分 (2拍)</option>
-              <option value={1}>四分 (1拍)</option>
-              <option value={0.5}>八分 (0.5拍)</option>
-              <option value={0.25}>十六分 (0.25拍)</option>
+              <option value={2}>1/2</option>
+              <option value={1}>1/4</option>
+              <option value={0.5}>1/8</option>
+              <option value={0.25}>1/16</option>
             </select>
           </label>
 
           <button
             type="button"
             onClick={() => setShowGhostNotes((v) => !v)}
-            className={`flex items-center gap-1 rounded px-2 py-0.5 transition ${
-              showGhostNotes
-                ? 'bg-slate-800 text-amber-300'
-                : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
+            className={`hw-btn h-6 px-2 text-[11px] ${
+              showGhostNotes ? '!border-[color:var(--accent)] !text-[color:var(--accent)]' : 'text-[color:var(--muted)]'
             }`}
-            title="显示其他乐器轨的参考音符"
+            title="显示其他音轨参考音符"
           >
-            {showGhostNotes ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+            {showGhostNotes ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
             <span>他轨参考</span>
           </button>
         </div>
@@ -381,20 +380,20 @@ export const PianoRollView: React.FC<PianoRollViewProps> = ({
               <button
                 type="button"
                 onClick={() => handleShiftOctave(12)}
-                className="flex items-center gap-0.5 rounded border border-slate-800 bg-slate-900/80 px-2 py-0.5 text-slate-300 hover:border-slate-700 hover:text-white"
+                className="hw-btn h-6 px-1.5 font-mono-num text-[11px]"
                 title="整体升高八度"
               >
                 <ArrowUp className="h-3 w-3" />
-                <span>+8度</span>
+                <span>+8va</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleShiftOctave(-12)}
-                className="flex items-center gap-0.5 rounded border border-slate-800 bg-slate-900/80 px-2 py-0.5 text-slate-300 hover:border-slate-700 hover:text-white"
+                className="hw-btn h-6 px-1.5 font-mono-num text-[11px]"
                 title="整体降低八度"
               >
                 <ArrowDown className="h-3 w-3" />
-                <span>-8度</span>
+                <span>-8va</span>
               </button>
             </>
           )}
@@ -402,59 +401,54 @@ export const PianoRollView: React.FC<PianoRollViewProps> = ({
           <button
             type="button"
             onClick={handleQuantizeAll}
-            className="flex items-center gap-1 rounded border border-slate-800 bg-slate-900/80 px-2 py-0.5 text-slate-300 hover:border-amber-500/40 hover:text-amber-300"
+            className="hw-btn h-6 px-2 text-[11px]"
             title="按当前吸附网格对齐整轨节奏"
           >
-            <Sparkles className="h-3 w-3" />
-            <span>量化对齐</span>
+            <Sparkles className="h-3 w-3 text-[color:var(--accent)]" />
+            <span>量化</span>
           </button>
 
           <button
             type="button"
             onClick={() => onUpdateTrackNotes(activeTrack.id, [])}
-            className="flex items-center gap-1 rounded border border-slate-800 bg-slate-900/80 px-2 py-0.5 text-slate-400 hover:border-rose-500/40 hover:text-rose-300"
+            className="hw-btn h-6 px-2 text-[11px] text-[color:var(--muted)] hover:!border-[color:var(--danger)] hover:!text-[color:var(--danger)]"
             title="清空当前轨音符"
           >
             <Trash2 className="h-3 w-3" />
             <span>清空</span>
           </button>
 
-          <div className="ml-1 flex items-center rounded border border-slate-800 bg-slate-900">
+          <div className="ml-1 flex items-center gap-0.5">
             <button
               type="button"
               onClick={() => setBeatWidth((w) => Math.max(32, w - 12))}
-              className="px-1.5 py-0.5 text-slate-400 hover:text-white"
+              className="hw-btn h-6 w-6"
               title="横向缩小"
             >
-              <ZoomOut className="h-3.5 w-3.5" />
+              <ZoomOut className="h-3 w-3" />
             </button>
             <button
               type="button"
               onClick={() => setBeatWidth((w) => Math.min(130, w + 12))}
-              className="px-1.5 py-0.5 text-slate-400 hover:text-white"
+              className="hw-btn h-6 w-6"
               title="横向放大"
             >
-              <ZoomIn className="h-3.5 w-3.5" />
+              <ZoomIn className="h-3 w-3" />
             </button>
           </div>
         </div>
-      </div>
-
-      {/* Hint bar */}
-      <div className="border-b border-slate-800/50 bg-[#0f141e] px-3 py-1 text-[11px] text-slate-500">
-        操作提示：左键空白处 <span className="text-slate-300">新建音符</span> · 拖拽音符 <span className="text-slate-300">改音高/位置</span> · 拖右边缘 <span className="text-slate-300">改时值</span> · 右键或按 Delete <span className="text-slate-300">删除</span> · 点击上方小节标尺 <span className="text-slate-300">跳转播放位置</span>
       </div>
 
       {/* Main Scrollable Roll Area */}
       <div ref={scrollContainerRef} className="relative flex-1 overflow-auto select-none">
         <div
           className="relative flex flex-col"
-          style={{ width: totalWidth + 104, minHeight: totalHeight + 28 }}
+          style={{ width: totalWidth + 104, minHeight: totalHeight + 26 }}
         >
           {/* Sticky Top Timeline Ruler */}
-          <div className="sticky top-0 z-30 flex h-7 border-b border-slate-800 bg-[#121826]">
-            <div className="sticky left-0 z-40 flex w-[104px] shrink-0 items-center justify-center border-r border-slate-800 bg-[#121826] text-[10px] font-medium tracking-wider text-slate-400 uppercase">
-              {isPercussion ? '打击乐件' : '音高 / 琴键'}
+          <div className="sticky top-0 z-30 flex h-[26px] border-b border-[color:var(--line-strong)] bg-[var(--surface)]">
+            <div className="sticky left-0 z-40 flex w-[104px] shrink-0 items-center justify-center border-r border-[color:var(--line-strong)] bg-[var(--surface)] font-mono-num text-[9px] font-semibold tracking-[0.12em] text-[color:var(--dim)] uppercase">
+              {isPercussion ? 'KIT // PAD' : 'PITCH // KEY'}
             </div>
             <div
               className="relative cursor-pointer"
@@ -468,19 +462,18 @@ export const PianoRollView: React.FC<PianoRollViewProps> = ({
               {Array.from({ length: measureCount }).map((_, m) => (
                 <div
                   key={m}
-                  className="absolute top-0 bottom-0 border-l border-slate-700/90 pl-1.5 pt-1 text-[10px] font-mono-num text-slate-400"
+                  className="absolute top-0 bottom-0 border-l border-[color:var(--line-strong)] pl-1.5 pt-1 font-mono-num text-[10px] text-[color:var(--muted)]"
                   style={{ left: m * numerator * beatWidth, width: numerator * beatWidth }}
                 >
-                  <span className="font-semibold text-slate-300">{m + 1}</span>
-                  <span className="ml-1 text-[9px] text-slate-600">小节</span>
+                  {String(m + 1).padStart(2, '0')}
                 </div>
               ))}
-              {/* Ruler playhead triangle */}
+              {/* Ruler playhead cap */}
               <div
-                className="pointer-events-none absolute top-0 bottom-0 z-20 w-0.5 bg-amber-400"
+                className="pointer-events-none absolute top-0 bottom-0 z-20 w-[1.5px] bg-[var(--accent)]"
                 style={{ transform: `translateX(${currentBeat * beatWidth}px)` }}
               >
-                <div className="absolute -left-[5px] top-0 h-0 w-0 border-x-[5px] border-t-[7px] border-x-transparent border-t-amber-400" />
+                <div className="absolute -left-[4px] top-0 h-0 w-0 border-x-[4.5px] border-t-[6px] border-x-transparent border-t-[var(--accent)]" />
               </div>
             </div>
           </div>
@@ -489,7 +482,7 @@ export const PianoRollView: React.FC<PianoRollViewProps> = ({
           <div className="relative flex flex-1">
             {/* Left Keys / Drum Labels */}
             <div
-              className="sticky left-0 z-20 w-[104px] shrink-0 border-r border-slate-800 bg-[#101521]"
+              className="sticky left-0 z-20 w-[104px] shrink-0 border-r border-[color:var(--line-strong)] bg-[var(--surface)]"
               style={{ height: totalHeight }}
             >
               {rows.map((row) => {
@@ -499,30 +492,28 @@ export const PianoRollView: React.FC<PianoRollViewProps> = ({
                     key={row.midi}
                     type="button"
                     onMouseDown={() => audioEngine.previewNote(activeTrack.instrument, row.midi, 0.4, 0.85)}
-                    className={`flex w-full items-center justify-between border-b px-2 text-left text-[10px] transition hover:brightness-125 active:brightness-150 ${
+                    className={`flex w-full items-center justify-between border-b px-2 text-left text-[10px] transition hover:brightness-110 active:brightness-95 ${
                       isPercussion
-                        ? 'border-slate-800 bg-[#151c2c] text-slate-200'
+                        ? 'border-[color:var(--line)] bg-[var(--surface-2)] text-[color:var(--ink)]'
                         : row.isBlack
-                          ? 'border-slate-900 bg-[#1a2030] text-slate-400'
+                          ? 'border-black/40 bg-[#1c1e22] text-[#8c9099]'
                           : isC
-                            ? 'border-slate-700/80 bg-[#e6ebf5] font-semibold text-slate-900'
-                            : 'border-slate-800/30 bg-[#cfd7e6] text-slate-800'
+                            ? 'border-black/20 bg-[#eceae2] font-semibold text-[#141517]'
+                            : 'border-black/12 bg-[#dfddd5] text-[#2c2e33]'
                     }`}
                     style={{ height: rowHeight }}
                   >
                     {isPercussion ? (
-                      <>
-                        <span className="flex items-center gap-1.5 truncate">
-                          <span
-                            className="inline-block h-2 w-2 shrink-0 rounded-full"
-                            style={{ backgroundColor: row.color }}
-                          />
-                          <span className="truncate">{row.label}</span>
-                        </span>
-                      </>
+                      <span className="flex items-center gap-1.5 truncate">
+                        <span
+                          className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: row.color }}
+                        />
+                        <span className="truncate">{row.label}</span>
+                      </span>
                     ) : (
                       <>
-                        <span className={row.isBlack ? 'text-[9px] text-slate-500' : 'text-[10px]'}>
+                        <span className={row.isBlack ? 'font-mono-num text-[9px] opacity-65' : 'font-mono-num text-[10px]'}>
                           {isC || row.midi % 12 === 5 || row.midi % 12 === 9 ? row.label : ''}
                         </span>
                         <span className="font-mono-num text-[9px] opacity-60">
@@ -547,9 +538,9 @@ export const PianoRollView: React.FC<PianoRollViewProps> = ({
                 width: totalWidth,
                 height: totalHeight,
                 backgroundImage: `
-                  linear-gradient(to right, rgba(148, 163, 184, 0.24) 1px, transparent 1px),
-                  linear-gradient(to right, rgba(148, 163, 184, 0.11) 1px, transparent 1px),
-                  linear-gradient(to right, rgba(148, 163, 184, 0.045) 1px, transparent 1px)
+                  linear-gradient(to right, var(--grid-bar) 1px, transparent 1px),
+                  linear-gradient(to right, var(--grid-beat) 1px, transparent 1px),
+                  linear-gradient(to right, var(--grid-sub) 1px, transparent 1px)
                 `,
                 backgroundSize: `${numerator * beatWidth}px 100%, ${beatWidth}px 100%, ${subStepPx}px 100%`,
               }}
@@ -561,12 +552,17 @@ export const PianoRollView: React.FC<PianoRollViewProps> = ({
                 return (
                   <div
                     key={row.midi}
-                    className={`pointer-events-none absolute right-0 left-0 border-b ${
-                      isOctaveLine
-                        ? 'border-slate-700/70'
-                        : 'border-slate-800/45'
-                    } ${row.isBlack ? 'bg-slate-950/45' : idx % 2 === 0 ? 'bg-transparent' : 'bg-slate-900/15'}`}
-                    style={{ top: idx * rowHeight, height: rowHeight }}
+                    className="pointer-events-none absolute right-0 left-0 border-b"
+                    style={{
+                      top: idx * rowHeight,
+                      height: rowHeight,
+                      borderColor: isOctaveLine ? 'var(--line-strong)' : 'var(--line)',
+                      backgroundColor: row.isBlack
+                        ? 'var(--row-black)'
+                        : idx % 2 === 0
+                          ? 'transparent'
+                          : 'var(--row-alt)',
+                    }}
                   />
                 );
               })}
@@ -578,7 +574,7 @@ export const PianoRollView: React.FC<PianoRollViewProps> = ({
                 return (
                   <div
                     key={`g_${note.id}`}
-                    className="pointer-events-none absolute rounded-[3px] opacity-20"
+                    className="pointer-events-none absolute rounded-[2px] opacity-20"
                     style={{
                       left: note.startBeat * beatWidth + 1,
                       top: rIdx * rowHeight + 3,
@@ -634,12 +630,12 @@ export const PianoRollView: React.FC<PianoRollViewProps> = ({
                         lastPreviewMidi: note.midi,
                       };
                     }}
-                    className={`group absolute flex items-center justify-between overflow-hidden rounded-[4px] border px-1 text-[10px] font-medium shadow-sm transition-shadow ${
+                    className={`group absolute flex items-center justify-between overflow-hidden rounded-[2px] border px-1 text-[10px] font-medium transition-opacity ${
                       isSounding
-                        ? 'z-20 border-white ring-2 ring-amber-300/80 brightness-125'
+                        ? 'z-20 border-white brightness-125'
                         : isSelected
-                          ? 'z-10 border-white/90 ring-1 ring-white/50'
-                          : 'border-black/35 hover:brightness-110'
+                          ? 'z-10 border-white/90'
+                          : 'border-black/40 hover:brightness-110'
                     }`}
                     style={{
                       left: live.startBeat * beatWidth + 1,
@@ -647,29 +643,29 @@ export const PianoRollView: React.FC<PianoRollViewProps> = ({
                       width: widthPx,
                       height: rowHeight - 4,
                       backgroundColor: activeTrack.color,
-                      opacity: 0.65 + note.velocity * 0.35,
+                      borderLeft: '2px solid rgba(255,255,255,0.55)',
+                      opacity: 0.72 + note.velocity * 0.28,
                       cursor: 'grab',
                     }}
                   >
-                    <span className="truncate font-semibold text-slate-950/90 drop-shadow-[0_1px_0_rgba(255,255,255,0.3)]">
+                    <span className="truncate font-mono-num text-[9.5px] font-semibold text-[#0c0d0f]">
                       {widthPx > 28
                         ? isPercussion
                           ? rows[rIdx]?.shortLabel
                           : `${midiToNoteName(live.midi)} ${jp ? `(${jp.accidental}${jp.degree})` : ''}`
                         : ''}
                     </span>
-                    {/* Right-edge resize handle */}
                     <span
-                      className="absolute top-0 right-0 bottom-0 w-2 cursor-ew-resize bg-black/15 opacity-0 transition group-hover:opacity-100"
-                      title="拖拽调整音符时值"
+                      className="absolute top-0 right-0 bottom-0 w-2 cursor-ew-resize bg-black/20 opacity-0 transition group-hover:opacity-100"
+                      title="拖拽调整时值"
                     />
                   </div>
                 );
               })}
 
-              {/* Real-time Playhead Cursor */}
+              {/* Razor-Sharp Signal-Orange Playhead */}
               <div
-                className="pointer-events-none absolute top-0 bottom-0 z-20 w-[2px] bg-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.9)]"
+                className="pointer-events-none absolute top-0 bottom-0 z-20 w-[1.5px] bg-[var(--accent)]"
                 style={{ transform: `translateX(${currentBeat * beatWidth}px)` }}
               />
             </div>

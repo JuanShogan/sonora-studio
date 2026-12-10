@@ -7,17 +7,17 @@ export const CATEGORY_META: Record<
   modern: {
     label: '现代流行',
     subtitle: '电钢 · 吉他 · 贝斯 · 合成器 · 爵士鼓',
-    badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-400/30',
+    badgeClass: 'border-[color:var(--line-strong)] text-[color:var(--muted)]',
   },
   classical: {
     label: '古典管弦',
     subtitle: '三角钢琴 · 弦乐 · 木管 · 竖琴',
-    badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-400/30',
+    badgeClass: 'border-[color:var(--line-strong)] text-[color:var(--muted)]',
   },
   folk: {
     label: '国风民乐',
     subtitle: '古筝 · 竹笛 · 琵琶 · 二胡 · 编钟 · 堂鼓',
-    badgeClass: 'bg-rose-500/15 text-rose-300 border-rose-400/30',
+    badgeClass: 'border-[color:var(--line-strong)] text-[color:var(--muted)]',
   },
 };
 

@@ -6,15 +6,12 @@ import {
   FileJson,
   FileMusic,
   FolderOpen,
-  LayoutGrid,
   Loader2,
-  Music,
   Pause,
   Play,
   Plus,
   Redo2,
   Repeat,
-  Sliders,
   Square,
   Trash2,
   Undo2,
@@ -41,9 +38,28 @@ import {
 } from './utils/musicTheory';
 import { triggerBlobDownload } from './utils/wavEncoder';
 
-const TRACK_COLORS = ['#f59e0b', '#38bdf8', '#fb7185', '#34d399', '#a78bfa', '#f97316', '#2dd4bf', '#ec4899'];
+type ChassisTheme = 'carbon' | 'braun' | 'oscillo';
+const THEME_KEY = 'shogan_theme_v2';
+const THEME_META: Record<ChassisTheme, { label: string; next: ChassisTheme }> = {
+  carbon: { label: '碳黑', next: 'braun' },
+  braun: { label: '博朗', next: 'oscillo' },
+  oscillo: { label: '示波', next: 'carbon' },
+};
+
+const TRACK_COLORS = ['#ff4f00', '#3d9b85', '#d4a359', '#6588ad', '#c9544d', '#8e76b8', '#9c7853', '#529968'];
+
+function getInitialTheme(): ChassisTheme {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === 'carbon' || saved === 'braun' || saved === 'oscillo') return saved;
+  } catch {
+    // ignore
+  }
+  return 'carbon';
+}
 
 export default function App() {
+  const [theme, setTheme] = useState<ChassisTheme>(getInitialTheme);
   const [project, setProject] = useState<ScoreProject>(() => cloneProject(PRESET_SCORES[0]));
   const [undoStack, setUndoStack] = useState<ScoreProject[]>([]);
   const [redoStack, setRedoStack] = useState<ScoreProject[]>([]);
@@ -61,7 +77,6 @@ export default function App() {
     activeNotesByTrack: {},
   });
 
-  // Modals & menus
   const [pickerTrackId, setPickerTrackId] = useState<string | null>(null);
   const [transcriberOpen, setTranscriberOpen] = useState(false);
   const [presetMenuOpen, setPresetMenuOpen] = useState(false);
@@ -71,17 +86,23 @@ export default function App() {
 
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-  }, []);
+  const showToast = useCallback((msg: string) => setToast(msg), []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
 
   useEffect(() => {
     if (!toast) return;
-    const id = window.setTimeout(() => setToast(null), 3200);
+    const id = window.setTimeout(() => setToast(null), 2800);
     return () => clearTimeout(id);
   }, [toast]);
 
-  // Sync project & transport settings into AudioEngine
   useEffect(() => {
     audioEngine.setProject(project);
   }, [project]);
@@ -98,11 +119,8 @@ export default function App() {
     audioEngine.setMasterVolume(masterVol);
   }, [masterVol]);
 
-  useEffect(() => {
-    return audioEngine.subscribe(setPlayback);
-  }, []);
+  useEffect(() => audioEngine.subscribe(setPlayback), []);
 
-  // Commit project mutation with undo history
   const mutateProject = useCallback((updater: (prev: ScoreProject) => ScoreProject, recordHistory = true) => {
     setProject((prev) => {
       const next = updater(prev);
@@ -138,7 +156,6 @@ export default function App() {
     });
   }, []);
 
-  // Global keyboard shortcuts: Space = Play/Pause, Ctrl+Z = Undo, Ctrl+Y = Redo
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (
@@ -165,7 +182,6 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [playback.isPlaying, transcriberOpen, pickerTrackId, handleUndo, handleRedo]);
 
-  // Close menus on outside click
   useEffect(() => {
     const close = () => {
       setPresetMenuOpen(false);
@@ -243,14 +259,12 @@ export default function App() {
 
   const handleDeleteTrack = (trackId: string) => {
     if (project.tracks.length <= 1) {
-      showToast('至少需要保留 1 个乐器轨');
+      showToast('至少保留 1 条音轨');
       return;
     }
     const remaining = project.tracks.filter((t) => t.id !== trackId);
     mutateProject((prev) => ({ ...prev, tracks: remaining }));
-    if (selectedTrackId === trackId) {
-      setSelectedTrackId(remaining[0]?.id ?? '');
-    }
+    if (selectedTrackId === trackId) setSelectedTrackId(remaining[0]?.id ?? '');
   };
 
   const handleToggleRecord = () => {
@@ -261,18 +275,17 @@ export default function App() {
         audioEngine.setMetronome(true);
         audioEngine.play();
       }
-      showToast('已开启实时弹奏录谱：敲击虚拟键盘或电脑键盘即可写入当前轨');
+      showToast('录谱已就绪 · 按琴键实时写入当前轨');
     } else {
       setIsRecording(false);
-      showToast('已停止实时录谱');
+      showToast('已停止录谱');
     }
   };
 
   const handleRecordLiveNote = useCallback(
     (midi: number, durationBeats = 0.5) => {
       if (!activeTrack) return;
-      const rawBeat = audioEngine.getCurrentBeat();
-      const snappedBeat = Math.max(0, Math.round(rawBeat * 4) / 4);
+      const snappedBeat = Math.max(0, Math.round(audioEngine.getCurrentBeat() * 4) / 4);
       const newNote: NoteEvent = {
         id: createId('rec'),
         midi,
@@ -297,19 +310,19 @@ export default function App() {
     const bytes = exportScoreToMidi(project);
     const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'audio/midi' });
     triggerBlobDownload(blob, `${project.title || 'sonora-score'}.mid`);
-    showToast('已导出标准 MIDI (.mid) 乐谱文件');
+    showToast('已导出 MIDI 文件');
   };
 
   const handleExportWav = async () => {
     setIsExportingWav(true);
     setExportMenuOpen(false);
-    showToast('正在离线渲染多轨乐器与音乐厅混响 WAV...');
+    showToast('正在离线渲染立体声 WAV...');
     try {
       const wavBlob = await audioEngine.renderProjectToWav(project);
       triggerBlobDownload(wavBlob, `${project.title || 'sonora-mix'}.wav`);
-      showToast('高音质立体声 WAV 音频渲染完成并已下载');
+      showToast('WAV 音频已导出');
     } catch (err) {
-      showToast(`WAV 渲染失败：${err instanceof Error ? err.message : '未知错误'}`);
+      showToast(`渲染失败：${err instanceof Error ? err.message : '未知错误'}`);
     } finally {
       setIsExportingWav(false);
     }
@@ -318,163 +331,158 @@ export default function App() {
   const handleExportJson = () => {
     const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' });
     triggerBlobDownload(blob, `${project.title || 'sonora-project'}.sonora.json`);
-    showToast('已保存 Sonora 工程文件 (.json)');
+    showToast('已保存工程文件');
   };
 
   const handleImportJson = async (file: File) => {
     try {
-      const txt = await file.text();
-      const parsed = JSON.parse(txt) as ScoreProject;
-      if (!parsed || !Array.isArray(parsed.tracks)) {
-        throw new Error('工程文件格式无效');
-      }
-      loadProject(parsed, `已载入工程「${parsed.title}」`);
+      const parsed = JSON.parse(await file.text()) as ScoreProject;
+      if (!parsed || !Array.isArray(parsed.tracks)) throw new Error('格式无效');
+      loadProject(parsed, `已打开「${parsed.title}」`);
     } catch (err) {
-      showToast(`读取工程失败：${err instanceof Error ? err.message : 'JSON 无效'}`);
+      showToast(`读取失败：${err instanceof Error ? err.message : 'JSON 无效'}`);
     }
   };
 
   const handleCreateBlank = () => {
-    const blank: ScoreProject = {
-      id: createId('proj'),
-      title: '未命名新作品',
-      subtitle: '自由编曲与演奏工坊',
-      bpm: 108,
-      timeSignature: { numerator: 4, denominator: 4 },
-      keySignature: { tonic: 0, mode: 'major' },
-      tracks: [
-        {
-          id: createId('trk'),
-          name: '音乐会三角钢琴',
-          instrument: 'grand_piano',
-          color: '#f59e0b',
-          volume: 0.86,
-          pan: 0,
-          muted: false,
-          solo: false,
-          transpose: 0,
-          notes: [],
-        },
-      ],
-    };
-    loadProject(blank, '已新建空白乐谱工程');
+    loadProject(
+      {
+        id: createId('proj'),
+        title: '未命名草稿',
+        subtitle: '',
+        bpm: 108,
+        timeSignature: { numerator: 4, denominator: 4 },
+        keySignature: { tonic: 0, mode: 'major' },
+        tracks: [
+          {
+            id: createId('trk'),
+            name: '音乐会三角钢琴',
+            instrument: 'grand_piano',
+            color: '#ff4f00',
+            volume: 0.86,
+            pan: 0,
+            muted: false,
+            solo: false,
+            transpose: 0,
+            notes: [],
+          },
+        ],
+      },
+      '已新建空白工程'
+    );
   };
 
   const pickerTrack = pickerTrackId ? project.tracks.find((t) => t.id === pickerTrackId) : null;
   const currentKeyValue = `${project.keySignature.tonic}:${project.keySignature.mode}`;
   const activeDeckMidis = activeTrack ? playback.activeNotesByTrack[activeTrack.id] ?? [] : [];
+  const isSubpath = typeof window !== 'undefined' && window.location.pathname.includes('/sonora-studio');
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#0b0e14] text-slate-100">
-      {/* ===== Top Studio Header & Transport Bar ===== */}
-      <header className="z-30 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/90 bg-[#101521] px-3 py-2 shadow-md">
-        {/* Left: Brand & Project Title */}
-        <div className="flex items-center gap-3">
-          {typeof window !== 'undefined' && window.location.pathname.includes('/sonora-studio') && (
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--bg)] text-[color:var(--ink)]">
+      {/* ===== Top Hardware Console Header ===== */}
+      <header className="z-30 flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--line)] bg-[var(--surface)] px-3 py-2">
+        {/* Left: Brand Mark & Inline Title */}
+        <div className="flex items-center gap-2.5">
+          {isSubpath && (
             <a
               href="../"
-              className="flex items-center gap-1 rounded-lg border border-slate-700/90 bg-slate-900/90 px-2 py-1 text-[11px] font-medium text-slate-300 transition hover:border-amber-400/60 hover:text-amber-200"
+              className="hw-btn h-7 px-2 text-[11px] text-[color:var(--muted)]"
               title="返回 SHOGAN LAB 精密造物所"
             >
               <span>←</span>
               <span className="hidden sm:inline">SHOGAN LAB</span>
             </a>
           )}
+
           <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 shadow-lg shadow-amber-500/20">
-              <Music className="h-4.5 w-4.5 stroke-[2.5]" />
-            </div>
-            <div className="leading-tight">
-              <div className="text-sm font-bold tracking-tight text-white">
-                Sonora <span className="text-amber-400">Studio</span>
-              </div>
-              <div className="text-[10px] text-slate-400">声律工坊 · 模拟演奏与扒谱</div>
-            </div>
+            <span className="inline-block h-2.5 w-2.5 rounded-[2px] bg-[var(--accent)]" />
+            <span className="font-mono-num text-xs font-bold tracking-[0.14em] uppercase">
+              SONORA
+            </span>
+            <span className="hidden font-mono-num text-[10px] text-[color:var(--dim)] xl:inline">
+              // 03
+            </span>
           </div>
 
-          <div className="hidden h-6 w-px bg-slate-800 md:block" />
+          <span className="hidden h-4 w-px bg-[var(--line-strong)] md:block" />
 
           <input
             type="text"
             value={project.title}
             onChange={(e) => mutateProject((p) => ({ ...p, title: e.target.value }), false)}
-            className="hidden w-48 truncate rounded-lg border border-transparent bg-slate-900/60 px-2.5 py-1 text-xs font-medium text-slate-100 outline-none transition hover:border-slate-700 focus:border-amber-400/70 focus:bg-slate-900 md:block lg:w-60"
-            title="点击修改曲目名称"
+            className="hidden w-44 truncate rounded-[3px] border border-transparent bg-transparent px-1.5 py-0.5 text-xs font-medium text-[color:var(--ink)] outline-none hover:border-[color:var(--line-strong)] focus:border-[color:var(--accent)] focus:bg-[var(--well)] md:block lg:w-56"
+            title="点击修改曲名"
           />
         </div>
 
-        {/* Center: Transport Controls + Tempo / Key / Meter */}
+        {/* Center: Hardware Transport + Recessed OLED Console */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-xl border border-slate-800 bg-[#0b0f18] p-1">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => (playback.isPlaying ? audioEngine.pause() : audioEngine.play())}
-              className={`flex h-8 w-9 items-center justify-center rounded-lg transition ${
-                playback.isPlaying
-                  ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/30'
-                  : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+              className={`hw-btn h-8 w-9 ${
+                playback.isPlaying ? '!border-[color:var(--accent)] !bg-[var(--accent)] !text-[color:var(--accent-ink)]' : ''
               }`}
               title="播放 / 暂停 (Space)"
             >
               {playback.isPlaying ? (
-                <Pause className="h-4 w-4 fill-current" />
+                <Pause className="h-3.5 w-3.5 fill-current" />
               ) : (
-                <Play className="h-4 w-4 fill-current pl-0.5" />
+                <Play className="h-3.5 w-3.5 fill-current pl-0.5" />
               )}
             </button>
 
             <button
               type="button"
               onClick={() => audioEngine.stop()}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white"
-              title="停止并回到开头"
+              className="hw-btn h-8 w-8"
+              title="停止并回到第 1 小节"
             >
-              <Square className="h-3.5 w-3.5 fill-current" />
+              <Square className="h-3 w-3 fill-current" />
             </button>
 
             <button
               type="button"
               onClick={() => setLoop((v) => !v)}
-              className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
-                loop ? 'bg-amber-500/20 text-amber-300' : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
-              }`}
+              className="hw-btn relative h-8 px-2"
               title="循环播放"
             >
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: loop ? 'var(--accent)' : 'var(--dim)' }}
+              />
               <Repeat className="h-3.5 w-3.5" />
             </button>
 
             <button
               type="button"
               onClick={() => setMetronome((v) => !v)}
-              className={`flex h-8 items-center gap-1 rounded-lg px-2 text-[11px] font-medium transition ${
-                metronome
-                  ? 'bg-sky-500/20 text-sky-300'
-                  : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
-              }`}
+              className="hw-btn h-8 px-2 text-[11px]"
               title="节拍器"
             >
-              <span>节拍器</span>
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: metronome ? 'var(--ok)' : 'var(--dim)' }}
+              />
+              <span>节拍</span>
             </button>
+          </div>
 
-            <div className="mx-1 hidden h-5 w-px bg-slate-800 sm:block" />
-
-            {/* Measure:Beat Digital Readout */}
-            <div
-              className="hidden min-w-[66px] rounded bg-slate-950 px-2 py-1 text-center font-mono-num text-xs font-semibold text-amber-300 ring-1 ring-slate-800 sm:block"
-              title="当前 小节:拍:分拍"
-            >
+          {/* Recessed OLED Telemetry Strip */}
+          <div className="hw-oled flex h-8 items-center gap-2.5 px-2.5 text-xs">
+            <span className="font-mono-num min-w-[58px] text-[12px] font-semibold tracking-wider text-[color:var(--oled-ink)]">
               {formatBeatPosition(playback.currentBeat, project.timeSignature.numerator || 4)}
-            </div>
+            </span>
 
+            <span className="hidden h-3.5 w-px bg-white/15 lg:block" />
             <div className="hidden lg:block">
               <SpectrumVisualizer active={playback.isPlaying} />
             </div>
-          </div>
 
-          {/* BPM / Key / TimeSig */}
-          <div className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-[#0b0f18] px-2.5 py-1 text-xs">
-            <label className="flex items-center gap-1 text-slate-400" title="演奏速度 (BPM)">
-              <span className="text-[10px]">BPM</span>
+            <span className="h-3.5 w-px bg-white/15" />
+
+            <label className="flex items-center gap-1" title="演奏速度 (BPM)">
               <input
                 type="number"
                 min={45}
@@ -484,8 +492,9 @@ export default function App() {
                   const val = Math.max(45, Math.min(220, Number(e.target.value) || 100));
                   mutateProject((p) => ({ ...p, bpm: val }), false);
                 }}
-                className="w-16 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-center font-mono-num text-amber-300 outline-none focus:border-amber-400"
+                className="font-mono-num w-14 rounded-[2px] bg-white/8 px-1 py-0.5 text-center text-[11px] font-semibold text-[#ff6b26] outline-none focus:ring-1 focus:ring-[#ff4f00]"
               />
+              <span className="font-mono-num text-[9px] tracking-wider text-white/45">BPM</span>
             </label>
 
             <select
@@ -497,11 +506,11 @@ export default function App() {
                   keySignature: { tonic: Number(tStr), mode: mode as 'major' | 'minor' },
                 }));
               }}
-              className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-slate-200 outline-none focus:border-amber-400"
-              title="乐谱调号（实时同步简谱与五线谱）"
+              className="rounded-[2px] bg-white/8 px-1.5 py-0.5 text-[11px] text-[#f2f1ed] outline-none"
+              title="调号"
             >
               {KEY_OPTIONS.map((k) => (
-                <option key={`${k.tonic}:${k.mode}`} value={`${k.tonic}:${k.mode}`}>
+                <option key={`${k.tonic}:${k.mode}`} value={`${k.tonic}:${k.mode}`} className="bg-[#131518] text-[#f2f1ed]">
                   {k.label} ({k.jianpuLabel})
                 </option>
               ))}
@@ -511,30 +520,27 @@ export default function App() {
               value={`${project.timeSignature.numerator}/${project.timeSignature.denominator}`}
               onChange={(e) => {
                 const [n, d] = e.target.value.split('/').map(Number);
-                mutateProject((p) => ({
-                  ...p,
-                  timeSignature: { numerator: n, denominator: d },
-                }));
+                mutateProject((p) => ({ ...p, timeSignature: { numerator: n, denominator: d } }));
               }}
-              className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono-num text-slate-200 outline-none focus:border-amber-400"
+              className="font-mono-num rounded-[2px] bg-white/8 px-1 py-0.5 text-[11px] text-[#f2f1ed] outline-none"
               title="拍号"
             >
-              <option value="4/4">4/4</option>
-              <option value="3/4">3/4</option>
-              <option value="6/8">6/8</option>
-              <option value="2/4">2/4</option>
+              <option value="4/4" className="bg-[#131518] text-[#f2f1ed]">4/4</option>
+              <option value="3/4" className="bg-[#131518] text-[#f2f1ed]">3/4</option>
+              <option value="6/8" className="bg-[#131518] text-[#f2f1ed]">6/8</option>
+              <option value="2/4" className="bg-[#131518] text-[#f2f1ed]">2/4</option>
             </select>
           </div>
         </div>
 
-        {/* Right: Audio Transcribe CTA, Presets, Undo/Redo, Export */}
+        {/* Right: Actions & Chassis Skin Switch */}
         <div className="flex items-center gap-1.5">
-          <div className="hidden items-center rounded-lg border border-slate-800 bg-slate-900/70 sm:flex">
+          <div className="hidden items-center gap-1 sm:flex">
             <button
               type="button"
               onClick={handleUndo}
               disabled={undoStack.length === 0}
-              className="p-1.5 text-slate-300 hover:text-white disabled:opacity-30"
+              className="hw-btn h-8 w-8"
               title="撤销 (Ctrl+Z)"
             >
               <Undo2 className="h-3.5 w-3.5" />
@@ -543,24 +549,24 @@ export default function App() {
               type="button"
               onClick={handleRedo}
               disabled={redoStack.length === 0}
-              className="p-1.5 text-slate-300 hover:text-white disabled:opacity-30"
+              className="hw-btn h-8 w-8"
               title="重做 (Ctrl+Y)"
             >
               <Redo2 className="h-3.5 w-3.5" />
             </button>
           </div>
 
-          {/* Primary CTA: Audio Transcribe / Import */}
           <button
             type="button"
-            onClick={() => setTranscriberOpen(true)}
-            className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:brightness-110"
+            onClick={() => setTheme((cur) => THEME_META[cur].next)}
+            className="hw-btn h-8 px-2.5 text-[11px]"
+            title="切换工业机壳皮肤（与 SHOGAN LAB 同步）"
           >
-            <AudioLines className="h-4 w-4" />
-            <span>音频扒谱 / 导入</span>
+            <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
+            <span>{THEME_META[theme].label}</span>
           </button>
 
-          {/* Preset Library Dropdown */}
+          {/* Preset Library */}
           <div className="relative" onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
@@ -568,50 +574,49 @@ export default function App() {
                 setPresetMenuOpen((v) => !v);
                 setExportMenuOpen(false);
               }}
-              className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-amber-400/50 hover:text-white"
+              className="hw-btn h-8 px-2.5"
             >
-              <BookOpen className="h-3.5 w-3.5 text-amber-400" />
-              <span>预设曲库</span>
+              <BookOpen className="h-3.5 w-3.5 text-[color:var(--muted)]" />
+              <span>曲库</span>
             </button>
 
             {presetMenuOpen && (
-              <div className="absolute right-0 mt-1.5 w-72 overflow-hidden rounded-xl border border-slate-700 bg-[#141a28] py-1.5 shadow-2xl">
-                <div className="px-3 py-1 text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
-                  精选多乐器合奏示范曲
+              <div className="absolute right-0 mt-1.5 w-72 border border-[color:var(--line-strong)] bg-[var(--surface)] py-1 shadow-xl rounded-[4px]">
+                <div className="border-b border-[color:var(--line)] px-3 py-1.5 font-mono-num text-[10px] tracking-widest text-[color:var(--dim)] uppercase">
+                  PRESET SCORES // 05
                 </div>
                 {PRESET_SCORES.map((preset) => (
                   <button
                     key={preset.id}
                     type="button"
                     onClick={() => {
-                      loadProject(cloneProject(preset), `已载入示范曲「${preset.title}」`);
+                      loadProject(cloneProject(preset), `已载入「${preset.title}」`);
                       setPresetMenuOpen(false);
                     }}
-                    className={`flex w-full flex-col px-3 py-2 text-left transition hover:bg-slate-800/80 ${
-                      project.id === preset.id ? 'bg-amber-500/10' : ''
+                    className={`flex w-full flex-col border-b border-[color:var(--line)] px-3 py-2 text-left transition last:border-b-0 hover:bg-[var(--surface-2)] ${
+                      project.id === preset.id ? 'border-l-2 border-l-[color:var(--accent)] bg-[var(--surface-2)]' : ''
                     }`}
                   >
-                    <span className="text-xs font-semibold text-slate-100">{preset.title}</span>
-                    <span className="mt-0.5 text-[10px] text-slate-400">{preset.subtitle}</span>
+                    <span className="text-xs font-semibold text-[color:var(--ink)]">{preset.title}</span>
+                    <span className="mt-0.5 text-[10px] text-[color:var(--muted)]">{preset.subtitle}</span>
                   </button>
                 ))}
-                <div className="my-1 border-t border-slate-800" />
                 <button
                   type="button"
                   onClick={() => {
                     handleCreateBlank();
                     setPresetMenuOpen(false);
                   }}
-                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-sky-300 hover:bg-slate-800/80"
+                  className="flex w-full items-center gap-2 border-t border-[color:var(--line-strong)] px-3 py-2 text-left text-xs font-medium text-[color:var(--accent)] hover:bg-[var(--surface-2)]"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  <span>新建空白乐谱工程</span>
+                  <span>新建空白工程</span>
                 </button>
               </div>
             )}
           </div>
 
-          {/* Export Dropdown */}
+          {/* Export */}
           <div className="relative" onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
@@ -620,48 +625,48 @@ export default function App() {
                 setPresetMenuOpen(false);
               }}
               disabled={isExportingWav}
-              className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-sky-400/50 hover:text-white"
+              className="hw-btn h-8 px-2.5"
             >
               {isExportingWav ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-400" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[color:var(--accent)]" />
               ) : (
-                <Download className="h-3.5 w-3.5 text-sky-400" />
+                <Download className="h-3.5 w-3.5 text-[color:var(--muted)]" />
               )}
               <span>导出</span>
             </button>
 
             {exportMenuOpen && (
-              <div className="absolute right-0 mt-1.5 w-52 overflow-hidden rounded-xl border border-slate-700 bg-[#141a28] py-1.5 text-xs shadow-2xl">
+              <div className="absolute right-0 mt-1.5 w-48 rounded-[4px] border border-[color:var(--line-strong)] bg-[var(--surface)] py-1 text-xs shadow-xl">
                 <button
                   type="button"
                   onClick={() => {
                     handleExportMidi();
                     setExportMenuOpen(false);
                   }}
-                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-slate-200 hover:bg-slate-800"
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-[color:var(--ink)] hover:bg-[var(--surface-2)]"
                 >
-                  <FileMusic className="h-3.5 w-3.5 text-amber-400" />
-                  <span>导出标准 MIDI (.mid)</span>
+                  <FileMusic className="h-3.5 w-3.5 text-[color:var(--muted)]" />
+                  <span>导出 MIDI (.mid)</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleExportWav()}
-                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-slate-200 hover:bg-slate-800"
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-[color:var(--ink)] hover:bg-[var(--surface-2)]"
                 >
-                  <Volume2 className="h-3.5 w-3.5 text-emerald-400" />
-                  <span>渲染立体声音频 (.wav)</span>
+                  <Volume2 className="h-3.5 w-3.5 text-[color:var(--muted)]" />
+                  <span>渲染音频 (.wav)</span>
                 </button>
-                <div className="my-1 border-t border-slate-800" />
+                <div className="my-1 border-t border-[color:var(--line)]" />
                 <button
                   type="button"
                   onClick={() => {
                     handleExportJson();
                     setExportMenuOpen(false);
                   }}
-                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-slate-200 hover:bg-slate-800"
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-[color:var(--ink)] hover:bg-[var(--surface-2)]"
                 >
-                  <FileJson className="h-3.5 w-3.5 text-sky-400" />
-                  <span>保存工程文件 (.json)</span>
+                  <FileJson className="h-3.5 w-3.5 text-[color:var(--muted)]" />
+                  <span>保存工程 (.json)</span>
                 </button>
                 <button
                   type="button"
@@ -669,10 +674,10 @@ export default function App() {
                     setExportMenuOpen(false);
                     jsonInputRef.current?.click();
                   }}
-                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-slate-200 hover:bg-slate-800"
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-[color:var(--ink)] hover:bg-[var(--surface-2)]"
                 >
-                  <FolderOpen className="h-3.5 w-3.5 text-purple-400" />
-                  <span>打开工程文件 (.json)</span>
+                  <FolderOpen className="h-3.5 w-3.5 text-[color:var(--muted)]" />
+                  <span>打开工程 (.json)</span>
                 </button>
               </div>
             )}
@@ -688,33 +693,39 @@ export default function App() {
               }}
             />
           </div>
+
+          {/* Primary Signal-Orange Key: Audio Transcribe */}
+          <button
+            type="button"
+            onClick={() => setTranscriberOpen(true)}
+            className="hw-btn-accent flex h-8 items-center gap-1.5 px-3"
+          >
+            <AudioLines className="h-3.5 w-3.5" />
+            <span>音频扒谱</span>
+          </button>
         </div>
       </header>
 
-      {/* ===== Main Studio Workspace (Left Track Mixer + Right Score Stage) ===== */}
+      {/* ===== Main Studio Workspace (Console Channels + Score Canvas) ===== */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* Left Sidebar: Multi-Track Mixer & Instrument Rack */}
-        <aside className="flex w-[264px] shrink-0 flex-col border-r border-slate-800/90 bg-[#0e131e]">
-          <div className="flex items-center justify-between border-b border-slate-800/80 px-3 py-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
-              <Sliders className="h-3.5 w-3.5 text-amber-400" />
-              <span>多轨乐器混音台</span>
-              <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono-num text-[10px] text-slate-400">
-                {project.tracks.length}
-              </span>
-            </div>
+        {/* Left Mixing Console Channel Strips */}
+        <aside className="flex w-[248px] shrink-0 flex-col border-r border-[color:var(--line)] bg-[var(--surface)]">
+          <div className="flex items-center justify-between border-b border-[color:var(--line)] px-3 py-2">
+            <span className="font-mono-num text-[10px] font-semibold tracking-[0.14em] text-[color:var(--muted)] uppercase">
+              CHANNELS // {String(project.tracks.length).padStart(2, '0')}
+            </span>
             <button
               type="button"
               onClick={handleAddTrack}
-              className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-[11px] font-medium text-amber-300 transition hover:bg-amber-500 hover:text-slate-950"
+              className="hw-btn h-6 px-2 text-[11px]"
             >
-              <Plus className="h-3.5 w-3.5" />
+              <Plus className="h-3 w-3" />
               <span>加轨</span>
             </button>
           </div>
 
-          <div className="flex-1 space-y-2 overflow-y-auto p-2.5">
-            {project.tracks.map((tr) => {
+          <div className="flex-1 divide-y divide-[color:var(--line)] overflow-y-auto">
+            {project.tracks.map((tr, idx) => {
               const isSelected = tr.id === activeTrack?.id;
               const inst = INSTRUMENT_MAP[tr.instrument];
               const isSoundingNow = (playback.activeNotesByTrack[tr.id]?.length ?? 0) > 0;
@@ -723,29 +734,38 @@ export default function App() {
                 <div
                   key={tr.id}
                   onClick={() => setSelectedTrackId(tr.id)}
-                  className={`group relative cursor-pointer rounded-xl border p-2.5 transition ${
-                    isSelected
-                      ? 'border-amber-400/70 bg-[#172033] shadow-lg shadow-black/30'
-                      : 'border-slate-800/90 bg-[#121826] hover:border-slate-700'
+                  className={`group relative cursor-pointer px-3 py-2.5 transition-colors ${
+                    isSelected ? 'bg-[var(--surface-2)]' : 'hover:bg-[var(--surface-2)]/60'
                   }`}
                 >
-                  {/* Left Accent Strip */}
+                  {/* Sharp 3px Channel Color Bar */}
                   <div
-                    className={`absolute top-2 bottom-2 left-0 w-1 rounded-r-full transition-all ${
-                      isSoundingNow ? 'scale-y-105 brightness-150' : ''
-                    }`}
-                    style={{ backgroundColor: tr.color }}
+                    className="absolute top-0 bottom-0 left-0 w-[3px]"
+                    style={{
+                      backgroundColor: tr.color,
+                      opacity: isSelected || isSoundingNow ? 1 : 0.45,
+                    }}
                   />
 
-                  <div className="pl-2">
-                    {/* Track Name & Delete */}
-                    <div className="flex items-center justify-between gap-1">
+                  <div className="pl-1">
+                    {/* Row 1: Channel Number + Name + Delete */}
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono-num text-[10px] text-[color:var(--dim)]">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <span
+                        className="h-1.5 w-1.5 shrink-0 rounded-full transition-opacity"
+                        style={{
+                          backgroundColor: isSoundingNow ? 'var(--ok)' : 'transparent',
+                          border: isSoundingNow ? 'none' : '1px solid var(--line-strong)',
+                        }}
+                      />
                       <input
                         type="text"
                         value={tr.name}
                         onClick={(e) => e.stopPropagation()}
                         onChange={(e) => handleUpdateTrack(tr.id, { name: e.target.value })}
-                        className="min-w-0 flex-1 truncate rounded bg-transparent px-1 py-0.5 text-xs font-semibold text-slate-100 outline-none focus:bg-slate-900"
+                        className="min-w-0 flex-1 truncate rounded-[2px] bg-transparent px-1 py-0.5 text-xs font-semibold text-[color:var(--ink)] outline-none focus:bg-[var(--well)]"
                       />
                       <button
                         type="button"
@@ -753,14 +773,14 @@ export default function App() {
                           e.stopPropagation();
                           handleDeleteTrack(tr.id);
                         }}
-                        className="rounded p-1 text-slate-500 opacity-0 transition hover:bg-rose-500/20 hover:text-rose-300 group-hover:opacity-100"
-                        title="删除该轨"
+                        className="rounded-[2px] p-1 text-[color:var(--dim)] opacity-0 transition hover:text-[color:var(--danger)] group-hover:opacity-100"
+                        title="删除音轨"
                       >
                         <Trash2 className="h-3 w-3" />
                       </button>
                     </div>
 
-                    {/* Instrument Picker Trigger */}
+                    {/* Row 2: Instrument Selector */}
                     <button
                       type="button"
                       onClick={(e) => {
@@ -768,20 +788,16 @@ export default function App() {
                         setSelectedTrackId(tr.id);
                         setPickerTrackId(tr.id);
                       }}
-                      className="mt-1.5 flex w-full items-center justify-between rounded-lg border border-slate-700/80 bg-[#0c1019] px-2 py-1 text-[11px] text-slate-200 transition hover:border-amber-400/60 hover:text-amber-200"
-                      title="点击切换 19 种模拟乐器音色"
+                      className="mt-1.5 flex w-full items-center justify-between rounded-[3px] border border-[color:var(--line)] bg-[var(--bg)] px-2 py-1 text-[11px] text-[color:var(--ink)] transition hover:border-[color:var(--line-strong)]"
+                      title="切换模拟乐器音色"
                     >
-                      <span className="flex items-center gap-1.5 truncate">
-                        <span
-                          className="h-2 w-2 shrink-0 rounded-full"
-                          style={{ backgroundColor: inst?.accentColor ?? tr.color }}
-                        />
-                        <span className="truncate font-medium">{inst?.name ?? tr.instrument}</span>
+                      <span className="truncate font-medium">{inst?.name ?? tr.instrument}</span>
+                      <span className="ml-2 shrink-0 font-mono-num text-[10px] text-[color:var(--accent)]">
+                        音色 ›
                       </span>
-                      <span className="ml-1 shrink-0 text-[10px] text-amber-400/90">换音色</span>
                     </button>
 
-                    {/* Mixer Row: Mute, Solo, Volume, Notes Count */}
+                    {/* Row 3: M / S Hardware Switches + Fader + Count */}
                     <div className="mt-2 flex items-center gap-1.5">
                       <button
                         type="button"
@@ -789,10 +805,10 @@ export default function App() {
                           e.stopPropagation();
                           handleUpdateTrack(tr.id, { muted: !tr.muted });
                         }}
-                        className={`h-5 w-5 rounded text-[10px] font-bold transition ${
+                        className={`h-5 w-5 rounded-[2px] border font-mono-num text-[10px] font-bold transition ${
                           tr.muted
-                            ? 'bg-rose-500 text-white'
-                            : 'bg-slate-800 text-slate-400 hover:text-slate-100'
+                            ? 'border-[color:var(--danger)] bg-[var(--danger)] text-white'
+                            : 'border-[color:var(--line-strong)] bg-[var(--bg)] text-[color:var(--muted)] hover:text-[color:var(--ink)]'
                         }`}
                         title="静音 (Mute)"
                       >
@@ -804,10 +820,10 @@ export default function App() {
                           e.stopPropagation();
                           handleUpdateTrack(tr.id, { solo: !tr.solo });
                         }}
-                        className={`h-5 w-5 rounded text-[10px] font-bold transition ${
+                        className={`h-5 w-5 rounded-[2px] border font-mono-num text-[10px] font-bold transition ${
                           tr.solo
-                            ? 'bg-amber-400 text-slate-950'
-                            : 'bg-slate-800 text-slate-400 hover:text-slate-100'
+                            ? 'border-[color:var(--accent)] bg-[var(--accent)] text-[color:var(--accent-ink)]'
+                            : 'border-[color:var(--line-strong)] bg-[var(--bg)] text-[color:var(--muted)] hover:text-[color:var(--ink)]'
                         }`}
                         title="独奏 (Solo)"
                       >
@@ -822,12 +838,12 @@ export default function App() {
                         value={tr.volume}
                         onClick={(e) => e.stopPropagation()}
                         onChange={(e) => handleUpdateTrack(tr.id, { volume: Number(e.target.value) })}
-                        className="h-1 flex-1 accent-amber-400"
+                        className="hw-fader flex-1"
                         title={`音量 ${Math.round(tr.volume * 100)}%`}
                       />
 
-                      <span className="min-w-[34px] text-right font-mono-num text-[10px] text-slate-400">
-                        {tr.notes.length}音
+                      <span className="font-mono-num min-w-[28px] text-right text-[10px] text-[color:var(--dim)]">
+                        {tr.notes.length}
                       </span>
                     </div>
                   </div>
@@ -836,18 +852,18 @@ export default function App() {
             })}
           </div>
 
-          {/* Master Volume Footer */}
-          <div className="border-t border-slate-800/80 bg-[#0b0f18] px-3 py-2 text-xs">
-            <div className="flex items-center justify-between text-[11px] text-slate-400">
-              <span className="flex items-center gap-1.5">
+          {/* Master Output Fader */}
+          <div className="border-t border-[color:var(--line)] bg-[var(--bg)] px-3 py-2">
+            <div className="flex items-center justify-between text-[10px] text-[color:var(--muted)]">
+              <span className="flex items-center gap-1.5 font-mono-num uppercase tracking-wider">
                 {masterVol <= 0.01 ? (
-                  <VolumeX className="h-3.5 w-3.5 text-rose-400" />
+                  <VolumeX className="h-3.5 w-3.5 text-[color:var(--danger)]" />
                 ) : (
-                  <Volume2 className="h-3.5 w-3.5 text-amber-400" />
+                  <Volume2 className="h-3.5 w-3.5 text-[color:var(--accent)]" />
                 )}
-                <span>主输出音量</span>
+                <span>MASTER</span>
               </span>
-              <span className="font-mono-num text-slate-300">{Math.round(masterVol * 100)}%</span>
+              <span className="font-mono-num text-[color:var(--ink)]">{Math.round(masterVol * 100)}%</span>
             </div>
             <input
               type="range"
@@ -856,56 +872,44 @@ export default function App() {
               step={0.02}
               value={masterVol}
               onChange={(e) => setMasterVol(Number(e.target.value))}
-              className="mt-1.5 w-full accent-amber-400"
+              className="hw-fader mt-1 w-full"
             />
           </div>
         </aside>
 
-        {/* Center Main Stage: View Tabs + Active Notation View */}
-        <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          {/* View Tabs + Song Scrubber */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/90 bg-[#0f1420] px-3 py-1.5">
-            <div className="flex items-center gap-1 rounded-xl border border-slate-800 bg-[#0a0e17] p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => setActiveTab('pianoroll')}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1 font-medium transition ${
-                  activeTab === 'pianoroll'
-                    ? 'bg-amber-500 text-slate-950 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-100'
-                }`}
-              >
-                <LayoutGrid className="h-3.5 w-3.5" />
-                <span>钢琴卷帘窗</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('jianpu')}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1 font-medium transition ${
-                  activeTab === 'jianpu'
-                    ? 'bg-amber-500 text-slate-950 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-100'
-                }`}
-              >
-                <span className="font-music-serif text-sm font-bold leading-none">123</span>
-                <span>简谱视图</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('staff')}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1 font-medium transition ${
-                  activeTab === 'staff'
-                    ? 'bg-amber-500 text-slate-950 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-100'
-                }`}
-              >
-                <span className="font-serif text-base leading-none">𝄞</span>
-                <span>五线谱视图</span>
-              </button>
+        {/* Center Main Stage */}
+        <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg)]">
+          {/* Architectural Underline Tabs + Scrubber */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--line)] bg-[var(--surface)] px-3">
+            <div className="flex items-center gap-1 text-xs">
+              {(
+                [
+                  { id: 'pianoroll', label: '钢琴卷帘', code: '01' },
+                  { id: 'jianpu', label: '简谱', code: '02' },
+                  { id: 'staff', label: '五线谱', code: '03' },
+                ] as { id: ScoreViewTab; label: string; code: string }[]
+              ).map((tab) => {
+                const isActive = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`relative flex items-center gap-1.5 px-3 py-2.5 text-xs font-medium transition-colors ${
+                      isActive ? 'text-[color:var(--ink)]' : 'text-[color:var(--muted)] hover:text-[color:var(--ink)]'
+                    }`}
+                  >
+                    <span className="font-mono-num text-[10px] text-[color:var(--dim)]">{tab.code}</span>
+                    <span>{tab.label}</span>
+                    {isActive && (
+                      <span className="absolute right-0 bottom-0 left-0 h-[2px] bg-[var(--accent)]" />
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
-            {/* Global Playback Scrubber */}
-            <div className="flex flex-1 items-center gap-2.5 max-w-md">
+            <div className="flex max-w-sm flex-1 items-center gap-2.5 py-1">
               <input
                 type="range"
                 min={0}
@@ -913,16 +917,15 @@ export default function App() {
                 step={0.25}
                 value={Math.min(totalBeats, playback.currentBeat)}
                 onChange={(e) => audioEngine.seek(Number(e.target.value))}
-                className="h-1.5 flex-1 cursor-pointer accent-amber-400"
-                title="拖动播放进度条"
+                className="hw-fader flex-1"
+                title="定位播放进度"
               />
-              <span className="shrink-0 font-mono-num text-[11px] text-slate-400">
-                {Math.floor(playback.currentBeat)}/{totalBeats} 拍
+              <span className="font-mono-num shrink-0 text-[10px] text-[color:var(--muted)]">
+                {Math.floor(playback.currentBeat)} / {totalBeats}
               </span>
             </div>
           </div>
 
-          {/* Active Notation Surface */}
           <div className="min-h-0 flex-1 overflow-hidden">
             {activeTab === 'pianoroll' && (
               <PianoRollView
@@ -958,7 +961,7 @@ export default function App() {
         </main>
       </div>
 
-      {/* ===== Bottom Interactive Virtual Instrument Deck ===== */}
+      {/* Bottom Interactive Instrument Deck */}
       <VirtualInstrumentDeck
         track={activeTrack}
         keySignature={project.keySignature}
@@ -968,14 +971,14 @@ export default function App() {
         onRecordLiveNote={handleRecordLiveNote}
       />
 
-      {/* ===== Modals ===== */}
+      {/* Modals */}
       <InstrumentPickerModal
         open={Boolean(pickerTrack)}
         currentInstrument={pickerTrack?.instrument ?? 'grand_piano'}
         onSelect={(instrument) => {
           if (!pickerTrack) return;
           handleUpdateTrack(pickerTrack.id, { instrument }, true);
-          showToast(`已将「${pickerTrack.name}」切换为 ${INSTRUMENT_MAP[instrument].name}`);
+          showToast(`${pickerTrack.name} → ${INSTRUMENT_MAP[instrument].name}`);
         }}
         onClose={() => setPickerTrackId(null)}
       />
@@ -984,14 +987,15 @@ export default function App() {
         open={transcriberOpen}
         onClose={() => setTranscriberOpen(false)}
         onImportProject={(imported) => {
-          loadProject(imported, `已载入「${imported.title}」（${imported.tracks.length} 轨道），点击播放试听！`);
+          loadProject(imported, `已载入扒谱结果（${imported.tracks.length} 轨）`);
         }}
       />
 
-      {/* Floating Toast Notification */}
+      {/* Minimal Technical Toast */}
       {toast && (
-        <div className="pointer-events-none fixed right-5 bottom-6 z-50 rounded-xl border border-amber-400/40 bg-[#151d2e]/95 px-4 py-2.5 text-xs font-medium text-amber-100 shadow-2xl backdrop-blur-md">
-          {toast}
+        <div className="pointer-events-none fixed right-4 bottom-5 z-50 flex items-center gap-2 rounded-[4px] border border-[color:var(--line-strong)] bg-[var(--oled)] px-3.5 py-2 text-xs font-medium text-[color:var(--oled-ink)] shadow-xl">
+          <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
+          <span>{toast}</span>
         </div>
       )}
     </div>

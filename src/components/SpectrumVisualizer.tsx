@@ -11,13 +11,17 @@ export const SpectrumVisualizer: React.FC<{ active: boolean }> = ({ active }) =>
     if (!ctx) return;
 
     let rafId = 0;
-    const bars = 20;
+    const bars = 18;
     const smooth = new Float32Array(bars);
 
     const draw = () => {
       const w = canvas.width;
       const h = canvas.height;
       ctx.clearRect(0, 0, w, h);
+
+      const style = getComputedStyle(document.documentElement);
+      const accent = style.getPropertyValue('--accent').trim() || '#ff4f00';
+      const ink = style.getPropertyValue('--oled-ink').trim() || '#f2f1ed';
 
       const analyser = audioEngine.getAnalyser();
       let data: Uint8Array<ArrayBuffer> | null = null;
@@ -26,27 +30,27 @@ export const SpectrumVisualizer: React.FC<{ active: boolean }> = ({ active }) =>
         analyser.getByteFrequencyData(data);
       }
 
-      const barW = Math.floor(w / bars) - 1;
+      const step = w / bars;
+      const barW = Math.max(2, Math.floor(step) - 2);
+
       for (let i = 0; i < bars; i++) {
-        let target = 0.08;
+        let target = 0.06;
         if (data && data.length > 0) {
-          const idx = Math.min(data.length - 1, Math.floor((i / bars) * (data.length * 0.65)));
+          const idx = Math.min(data.length - 1, Math.floor((i / bars) * (data.length * 0.62)));
           target = Math.max(0.06, data[idx] / 255);
         } else if (!active) {
           target = 0.06;
         }
-        smooth[i] = smooth[i] * 0.72 + target * 0.28;
-        const barH = Math.max(2, smooth[i] * (h - 2));
-        const x = i * (barW + 1);
+        smooth[i] = smooth[i] * 0.7 + target * 0.3;
+        const barH = Math.max(2, Math.round(smooth[i] * (h - 2)));
+        const x = Math.round(i * step);
         const y = h - barH;
 
-        const grad = ctx.createLinearGradient(0, h, 0, 0);
-        grad.addColorStop(0, '#f59e0b');
-        grad.addColorStop(0.6, '#fb923c');
-        grad.addColorStop(1, '#38bdf8');
-        ctx.fillStyle = grad;
+        ctx.fillStyle = smooth[i] > 0.55 ? accent : ink;
+        ctx.globalAlpha = smooth[i] > 0.55 ? 0.95 : 0.45 + smooth[i] * 0.45;
         ctx.fillRect(x, y, barW, barH);
       }
+      ctx.globalAlpha = 1;
       rafId = requestAnimationFrame(draw);
     };
 
@@ -57,9 +61,9 @@ export const SpectrumVisualizer: React.FC<{ active: boolean }> = ({ active }) =>
   return (
     <canvas
       ref={canvasRef}
-      width={100}
-      height={26}
-      className="rounded bg-slate-950/70 px-1 py-0.5 ring-1 ring-slate-800/80"
+      width={90}
+      height={20}
+      className="block opacity-95"
       title="实时主输出频谱"
     />
   );
