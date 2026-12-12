@@ -13,6 +13,8 @@ import {
   Sparkles,
   Square,
   Upload,
+  Volume2,
+  VolumeX,
   Wand2,
   X,
 } from 'lucide-react';
@@ -133,7 +135,7 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
     const originSec = result.meta.audioTrimStartSec ?? 0;
 
     for (const tr of result.project.tracks) {
-      if (INSTRUMENT_MAP[tr.instrument]?.isPercussion) continue;
+      if (tr.muted || INSTRUMENT_MAP[tr.instrument]?.isPercussion) continue;
       for (const n of tr.notes) {
         const startSec = originSec + n.startBeat * secPerBeat;
         const durSec = Math.max(0.06, n.durationBeats * secPerBeat);
@@ -393,6 +395,37 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
         });
       } else {
         audioEngine.previewInstrumentDemo(nextInstrument);
+      }
+      return {
+        ...prev,
+        project: updatedProject,
+      };
+    });
+  };
+
+  const handleToggleTrackMuted = (trackId: string) => {
+    setResult((prev) => {
+      if (!prev) return prev;
+      const updatedProject: ScoreProject = {
+        ...prev.project,
+        tracks: prev.project.tracks.map((t) =>
+          t.id === trackId ? { ...t, muted: !t.muted } : t
+        ),
+      };
+      if (previewMode !== 'none') {
+        setPreviewProgress({ currentBeat: 0, currentSec: 0, totalSec: 22 });
+        audioEngine.previewTranscribedProject(updatedProject, {
+          originalBuffer: audioBuffer,
+          trimStartSec: prev.meta.audioTrimStartSec ?? 0,
+          playOriginal: previewMode === 'original' || previewMode === 'both',
+          playScore: previewMode === 'score' || previewMode === 'both',
+          maxSeconds: 22,
+          onProgress: (p) => setPreviewProgress(p),
+          onEnded: () => {
+            setPreviewMode('none');
+            setPreviewProgress(null);
+          },
+        });
       }
       return {
         ...prev,
@@ -934,7 +967,7 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                   const hint = result.meta.detectedInstrumentHints[idx];
                   const inst = INSTRUMENT_MAP[tr.instrument];
                   const live = previewLiveMap.get(tr.id);
-                  const isSoundingNow = Boolean(live?.isSounding);
+                  const isSoundingNow = Boolean(!tr.muted && live?.isSounding);
                   const liveNoteText = live?.activeLabels.join(' · ') ?? '';
                   const isDrumTrack = Boolean(inst?.isPercussion);
                   const quickCandidates: InstrumentId[] = [];
@@ -949,9 +982,11 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                     <div
                       key={tr.id}
                       className={`flex flex-col gap-2 rounded-[12px] border px-3 py-2.5 text-xs transition-all duration-150 ${
-                        isSoundingNow
-                          ? 'border-[#76fb91] bg-[#effff2] shadow-[0_4px_14px_rgba(118,251,145,0.28)]'
-                          : 'border-[#f0f0f0] bg-[#fafafa]'
+                        tr.muted
+                          ? 'border-dashed border-[#d4d4d8] bg-[#f4f4f5] opacity-65'
+                          : isSoundingNow
+                            ? 'border-[#76fb91] bg-[#effff2] shadow-[0_4px_14px_rgba(118,251,145,0.28)]'
+                            : 'border-[#f0f0f0] bg-[#fafafa]'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -961,9 +996,17 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                               className={`h-2 w-2 shrink-0 rounded-full transition-transform ${
                                 isSoundingNow ? 'scale-125 bg-[#16a34a] ring-4 ring-[#76fb91]/50' : ''
                               }`}
-                              style={!isSoundingNow ? { backgroundColor: tr.color } : undefined}
+                              style={
+                                tr.muted
+                                  ? { backgroundColor: '#a1a1aa' }
+                                  : !isSoundingNow
+                                    ? { backgroundColor: tr.color }
+                                    : undefined
+                              }
                             />
-                            <span className="truncate">{tr.name}</span>
+                            <span className={`truncate ${tr.muted ? 'text-[#71717a] line-through' : ''}`}>
+                              {tr.name}
+                            </span>
                             {isSoundingNow && (
                               <MiniMeterBars active={true} intensity={live?.intensity ?? 0.65} />
                             )}
@@ -972,18 +1015,30 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                             <span
                               className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
-                                isSoundingNow
-                                  ? 'bg-black text-[#76fb91] shadow-2xs'
-                                  : 'bg-[#18181b] text-white'
+                                tr.muted
+                                  ? 'bg-[#e4e4e7] text-[#71717a] line-through'
+                                  : isSoundingNow
+                                    ? 'bg-black text-[#76fb91] shadow-2xs'
+                                    : 'bg-[#18181b] text-white'
                               }`}
                             >
                               <span
                                 className="h-1.5 w-1.5 rounded-full"
-                                style={{ backgroundColor: isSoundingNow ? '#76fb91' : inst?.accentColor ?? tr.color }}
+                                style={{
+                                  backgroundColor: tr.muted
+                                    ? '#a1a1aa'
+                                    : isSoundingNow
+                                      ? '#76fb91'
+                                      : inst?.accentColor ?? tr.color,
+                                }}
                               />
                               <span>{inst?.name ?? tr.instrument}</span>
                             </span>
-                            {isSoundingNow && liveNoteText ? (
+                            {tr.muted ? (
+                              <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-[#71717a]">
+                                已关闭 · 不导入
+                              </span>
+                            ) : isSoundingNow && liveNoteText ? (
                               <span className="font-mono-num rounded-full border border-[#76fb91] bg-white px-2 py-0.5 text-[10px] font-semibold text-black">
                                 正在发声 · {liveNoteText}
                               </span>
@@ -997,9 +1052,37 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                             {hint ? hint.reason : inst?.description}
                           </div>
                         </div>
-                        <span className="shrink-0 rounded-full bg-white px-2.5 py-0.5 font-mono-num text-[11px] font-semibold text-black">
-                          {tr.notes.length} 音符
-                        </span>
+                        <div className="flex shrink-0 flex-col items-end gap-1">
+                          <span className="rounded-full bg-white px-2.5 py-0.5 font-mono-num text-[11px] font-semibold text-black">
+                            {tr.notes.length} 音符
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleTrackMuted(tr.id)}
+                            title={
+                              tr.muted
+                                ? '恢复启用此轨道并纳入试听与导入'
+                                : '关闭此轨道（试听静音且载入工作站时不导入）'
+                            }
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium transition ${
+                              tr.muted
+                                ? 'border border-[#d4d4d8] bg-white text-[#52525b] hover:border-black hover:text-black'
+                                : 'border border-[#e5e5e5] bg-white text-[#52525b] hover:border-[#ef4444]/40 hover:bg-[#fef2f2] hover:text-[#dc2626]'
+                            }`}
+                          >
+                            {tr.muted ? (
+                              <>
+                                <VolumeX className="h-3 w-3" />
+                                <span>已关闭</span>
+                              </>
+                            ) : (
+                              <>
+                                <Volume2 className="h-3 w-3" />
+                                <span>启用中</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
                       </div>
 
                       {/* 1-click restoration timbre chips + full instrument selector */}
@@ -1059,45 +1142,60 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                 })}
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-1">
-                <label className="mr-auto flex items-center gap-1.5 text-[11px] font-medium text-[#4b4d52]">
-                  <input
-                    type="checkbox"
-                    checked={keepOriginal}
-                    onChange={(e) => setKeepOriginal(e.target.checked)}
-                    className="h-3.5 w-3.5 accent-[#0a0a0a]"
-                  />
-                  保留原声轨（已自动对齐首拍零点）
-                </label>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="syn-squircle h-9 px-4 text-xs font-medium"
-                >
-                  取消
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    stopAnyPreview();
-                    onImportProject(
-                      result.project,
-                      keepOriginal && audioBuffer
-                        ? {
-                            buffer: audioBuffer,
-                            name: fileName || '原声采样',
-                            trimStartSec: result.meta.audioTrimStartSec ?? 0,
-                          }
-                        : undefined
-                    );
-                    onClose();
-                  }}
-                  className="syn-pill-black flex h-9 items-center gap-1.5 px-5 text-xs"
-                >
-                  <Play className="h-3.5 w-3.5 fill-current text-[#76fb91]" />
-                  <span>载入工作站演奏</span>
-                </button>
-              </div>
+              {(() => {
+                const enabledTracks = result.project.tracks.filter((t) => !t.muted);
+                const hasMutedTracks = enabledTracks.length < result.project.tracks.length;
+                const canImport = enabledTracks.length > 0 || (keepOriginal && Boolean(audioBuffer));
+                return (
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                    <label className="mr-auto flex items-center gap-1.5 text-[11px] font-medium text-[#4b4d52]">
+                      <input
+                        type="checkbox"
+                        checked={keepOriginal}
+                        onChange={(e) => setKeepOriginal(e.target.checked)}
+                        className="h-3.5 w-3.5 accent-[#0a0a0a]"
+                      />
+                      保留原声轨（已自动对齐首拍零点）
+                    </label>
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="syn-squircle h-9 px-4 text-xs font-medium"
+                    >
+                      取消
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!canImport}
+                      onClick={() => {
+                        stopAnyPreview();
+                        const projectToImport: ScoreProject = hasMutedTracks
+                          ? { ...result.project, tracks: enabledTracks }
+                          : result.project;
+                        onImportProject(
+                          projectToImport,
+                          keepOriginal && audioBuffer
+                            ? {
+                                buffer: audioBuffer,
+                                name: fileName || '原声采样',
+                                trimStartSec: result.meta.audioTrimStartSec ?? 0,
+                              }
+                            : undefined
+                        );
+                        onClose();
+                      }}
+                      className="syn-pill-black flex h-9 items-center gap-1.5 px-5 text-xs disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Play className="h-3.5 w-3.5 fill-current text-[#76fb91]" />
+                      <span>
+                        {hasMutedTracks
+                          ? `仅载入已启用轨道 (${enabledTracks.length}/${result.project.tracks.length})`
+                          : '载入工作站演奏'}
+                      </span>
+                    </button>
+                  </div>
+                );
+              })()}
             </div>
           )}
         </div>

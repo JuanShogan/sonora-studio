@@ -2,12 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { PRESET_SCORES } from '../data/presets';
 import { transcribeAudioSamples } from '../transcription/audioTranscriber';
 import { decodeBasicPitchActivations, decodeNeuralCache } from '../transcription/neuralTranscriber';
-import { computeSharedAudioFeatures, suppressHarmonicGhosts } from '../transcription/postProcess';
+import {
+  buildTranscribedProject,
+  computeSharedAudioFeatures,
+  suppressHarmonicGhosts,
+} from '../transcription/postProcess';
 import {
   computeTrackTimbreProfile,
+  getAutoMatchTier,
   matchDrumKitInstrument,
   matchTrackInstrument,
 } from '../transcription/timbreClassifier';
+import { INSTRUMENT_MAP } from '../data/instruments';
 import { exportScoreToMidi, parseMidiFile } from '../utils/midiCodec';
 import { midiToFreq, midiToJianpu, midiToStaffPitch } from '../utils/musicTheory';
 
@@ -580,5 +586,191 @@ describe('Basic Pitch Neural Activation Decoder & Instant Cache Redecode', () =>
       0.1
     );
     expect(matchTrackInstrument(contraProfile, 'bass', 'violin').instrument).toBe('contrabass');
+  });
+
+  it('prevents hallucinating exotic/specialty instruments on ordinary songs and keeps solo polyphonic instruments coherent', () => {
+    const keyC = { tonic: 0, mode: 'major' as const };
+
+    // Tier classification sanity check
+    expect(getAutoMatchTier('grand_piano')).toBe('core');
+    expect(getAutoMatchTier('acoustic_guitar')).toBe('core');
+    expect(getAutoMatchTier('pop_female_vocal')).toBe('core');
+    expect(getAutoMatchTier('waterphone')).toBe('specialty');
+    expect(getAutoMatchTier('bagpipes')).toBe('specialty');
+    expect(getAutoMatchTier('sitar')).toBe('specialty');
+    expect(getAutoMatchTier('oud')).toBe('specialty');
+    expect(getAutoMatchTier('phonk_cowbell')).toBe('specialty');
+
+    // Various realistic noisy mixed-audio profiles (even ones with quirky centroids/attacks)
+    // must stay in mainstream core/contextual instruments rather than randomly picking exotic specialty timbres
+    const ordinaryTestProfiles = [
+      // Bright plucked acoustic guitar-like notes
+      Array.from({ length: 10 }, (_, i) => ({
+        midi: 57 + (i % 7),
+        startSec: i * 0.35,
+        durationSec: 0.3,
+        velocity: 0.78,
+        avgCentroidHz: 2450,
+        rolloffHz: 4600,
+        flatness: 0.09,
+        attackSharpness: 0.9,
+        sustainRatio: 0.22,
+        oddRatio: 0.52,
+        upperHarmRatio: 0.74,
+        vibratoCents: 3,
+      })),
+      // Warm breathy mid-register ballad notes (historically prone to duduk / bandoneon / oboe drift)
+      Array.from({ length: 10 }, (_, i) => ({
+        midi: 55 + (i % 6),
+        startSec: i * 0.5,
+        durationSec: 0.45,
+        velocity: 0.74,
+        avgCentroidHz: 1420,
+        rolloffHz: 2680,
+        flatness: 0.11,
+        attackSharpness: 0.24,
+        sustainRatio: 0.76,
+        oddRatio: 0.62,
+        upperHarmRatio: 0.54,
+        vibratoCents: 14,
+      })),
+      // Bright high crystalline chord notes (historically prone to waterphone / singing_bowl / wind_chimes / tubular_bells)
+      Array.from({ length: 10 }, (_, i) => ({
+        midi: 72 + (i % 6),
+        startSec: i * 0.45,
+        durationSec: 0.65,
+        velocity: 0.7,
+        avgCentroidHz: 2650,
+        rolloffHz: 4900,
+        flatness: 0.08,
+        attackSharpness: 0.52,
+        sustainRatio: 0.78,
+        oddRatio: 0.5,
+        upperHarmRatio: 0.35,
+        vibratoCents: 6,
+      })),
+    ];
+
+    for (const notes of ordinaryTestProfiles) {
+      const prof = computeTrackTimbreProfile(notes, keyC, 0.22);
+      const mel = matchTrackInstrument(prof, 'melody');
+      const harm = matchTrackInstrument(prof, 'harmony', mel.instrument);
+      expect(getAutoMatchTier(mel.instrument)).not.toBe('specialty');
+      expect(getAutoMatchTier(harm.instrument)).not.toBe('specialty');
+    }
+
+    // Solo polyphonic acoustic guitar recording (melody + harmony + bass notes, no drums)
+    // should NOT invent a fake band — harmony and bass must stay coherent with the solo guitar!
+    const soloGuitarRaw = [
+      ...Array.from({ length: 12 }, (_, i) => ({
+        midi: 64 + (i % 5),
+        startSec: 0.1 + i * 0.5,
+        durationSec: 0.42,
+        velocity: 0.82,
+        avgCentroidHz: 1920,
+        rolloffHz: 3700,
+        flatness: 0.075,
+        attackSharpness: 0.82,
+        sustainRatio: 0.36,
+        oddRatio: 0.5,
+        upperHarmRatio: 0.66,
+        vibratoCents: 4,
+      })),
+      ...Array.from({ length: 12 }, (_, i) => ({
+        midi: 55 + (i % 4),
+        startSec: 0.1 + i * 0.5,
+        durationSec: 0.42,
+        velocity: 0.68,
+        avgCentroidHz: 1750,
+        rolloffHz: 3400,
+        flatness: 0.08,
+        attackSharpness: 0.78,
+        sustainRatio: 0.38,
+        oddRatio: 0.52,
+        upperHarmRatio: 0.6,
+        vibratoCents: 4,
+      })),
+      ...Array.from({ length: 12 }, (_, i) => ({
+        midi: 43 + (i % 3) * 2,
+        startSec: 0.1 + i * 0.5,
+        durationSec: 0.45,
+        velocity: 0.74,
+        avgCentroidHz: 1580,
+        rolloffHz: 3100,
+        flatness: 0.085,
+        attackSharpness: 0.76,
+        sustainRatio: 0.4,
+        oddRatio: 0.52,
+        upperHarmRatio: 0.56,
+        vibratoCents: 3,
+      })),
+    ];
+    const silentFeatures = computeSharedAudioFeatures(new Float32Array(22050 * 7), 22050);
+    const soloRes = buildTranscribedProject(
+      soloGuitarRaw,
+      silentFeatures,
+      'solo-guitar.wav',
+      { mode: 'multitrack', sensitivity: 0.6, quantizeGrid: 0.25, detectDrums: true, maxPolyphony: 4, minNoteMs: 70 },
+      { engineUsed: 'neural' }
+    );
+    const leadInst = soloRes.project.tracks[0].instrument;
+    expect(soloRes.project.tracks.every((t) => !INSTRUMENT_MAP[t.instrument]?.isPercussion)).toBe(true);
+    expect(soloRes.project.tracks.every((t) => t.instrument === leadInst)).toBe(true);
+
+    // Ultra-sparse stray low notes (2 notes alongside 40 melody notes) must be folded
+    // instead of spawning a phantom bass track with an invented bass instrument
+    const sparseBassRaw = [
+      ...Array.from({ length: 40 }, (_, i) => ({
+        midi: 64 + (i % 7),
+        startSec: 0.1 + i * 0.25,
+        durationSec: 0.22,
+        velocity: 0.8,
+        avgCentroidHz: 1850,
+        rolloffHz: 3500,
+        flatness: 0.08,
+        attackSharpness: 0.72,
+        sustainRatio: 0.45,
+        oddRatio: 0.5,
+        upperHarmRatio: 0.6,
+        vibratoCents: 4,
+      })),
+      {
+        midi: 40,
+        startSec: 2.1,
+        durationSec: 0.3,
+        velocity: 0.65,
+        avgCentroidHz: 1400,
+        rolloffHz: 2600,
+        flatness: 0.08,
+        attackSharpness: 0.7,
+        sustainRatio: 0.45,
+        oddRatio: 0.5,
+        upperHarmRatio: 0.55,
+        vibratoCents: 4,
+      },
+      {
+        midi: 43,
+        startSec: 6.1,
+        durationSec: 0.3,
+        velocity: 0.65,
+        avgCentroidHz: 1400,
+        rolloffHz: 2600,
+        flatness: 0.08,
+        attackSharpness: 0.7,
+        sustainRatio: 0.45,
+        oddRatio: 0.5,
+        upperHarmRatio: 0.55,
+        vibratoCents: 4,
+      },
+    ];
+    const sparseRes = buildTranscribedProject(
+      sparseBassRaw,
+      silentFeatures,
+      'sparse-melody.wav',
+      { mode: 'multitrack', sensitivity: 0.6, quantizeGrid: 0.25, detectDrums: false, maxPolyphony: 4, minNoteMs: 70 },
+      { engineUsed: 'neural' }
+    );
+    expect(sparseRes.project.tracks.some((t) => t.name.includes('贝斯'))).toBe(false);
+    expect(sparseRes.project.tracks.length).toBe(1);
   });
 });

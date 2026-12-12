@@ -11,6 +11,7 @@ import {
   TranscriptionPitchRange,
   TranscriptionResult,
 } from '../types/music';
+import { INSTRUMENT_MAP } from '../data/instruments';
 import { createId, midiToFreq } from '../utils/musicTheory';
 import { computeWaveformPeaks, fftRadix2, getHannWindow } from './fft';
 import { refineNotes } from './noteRefinement';
@@ -21,6 +22,8 @@ import {
   matchDrumKitInstrument,
   matchTrackInstrument,
   NoteTimbreMetrics,
+  SOLO_POLYPHONIC_INSTRUMENTS,
+  timbreProfileDistance,
 } from './timbreClassifier';
 
 export type RawDetectedNote = NoteTimbreMetrics;
@@ -734,7 +737,7 @@ export function extractDrumsFromFeatures(
 ): RawDetectedNote[] {
   const { percFrames, percHopSec, percFftSize, sampleRate, percussiveRatio } = features;
   const numFrames = percFrames.length;
-  if (percussiveRatio < 0.24 || numFrames < 16) return [];
+  if (percussiveRatio < 0.28 || numFrames < 16) return [];
   const maxBin = percFrames[0]?.length ?? 0;
   if (maxBin < 16) return [];
 
@@ -822,10 +825,18 @@ export function extractDrumsFromFeatures(
   const hats = extractBandHits(hihatEnv, 42, 2.45, 2.7, 0.1);
   const allHits = [...kicks, ...snares, ...hats];
 
-  // Guard against false-positive drum tracks on solo tonal instruments (e.g., solo piano hammer transients)
-  // that have negligible high-frequency cymbal/hi-hat energy and very low sparse hit density
+  // Guard against false-positive drum tracks on solo tonal instruments (piano hammer / guitar pluck / strumming):
+  // real drum tracks exhibit sustained rhythmic density and multiple percussion components (not sparse single-band transients)
   const hitsPerSec = allHits.length / Math.max(1, features.durationSeconds);
-  if (features.highHatRatio < 0.025 && percussiveRatio < 0.36 && hitsPerSec < 0.85) {
+  const activeComponents =
+    (kicks.length >= 2 ? 1 : 0) + (snares.length >= 2 ? 1 : 0) + (hats.length >= 2 ? 1 : 0);
+  if (allHits.length < 6 || hitsPerSec < 0.45) {
+    return [];
+  }
+  if (activeComponents < 2 && !(kicks.length >= 6 && hitsPerSec >= 0.85)) {
+    return [];
+  }
+  if (features.highHatRatio < 0.045 && percussiveRatio < 0.36 && hitsPerSec < 1.0) {
     return [];
   }
   return allHits;
@@ -1105,6 +1116,8 @@ export function buildTranscribedProject(
     enrichedNotes = clustered;
   }
   const fullProfile = computeTrackTimbreProfile(enrichedNotes, detectedKey, features.percussiveRatio);
+  const drumRaw = options.detectDrums ? extractDrumsFromFeatures(features, options.sensitivity) : [];
+  const hasRealDrums = drumRaw.length >= 6;
 
   const tracks: Track[] = [];
   const hints: {
@@ -1235,8 +1248,24 @@ export function buildTranscribedProject(
       }
     }
 
+    // Fold ultra-sparse stray voice fragments back into main voices so 1–3 ghost notes never spawn a fake instrument track
+    const totalRawMelodic = melodyRaw.length + harmonyRaw.length + bassRaw.length;
+    const minVoiceNotes = Math.max(3, Math.round(totalRawMelodic * 0.035));
+    if (bassRaw.length > 0 && bassRaw.length < minVoiceNotes && melodyRaw.length >= 8) {
+      if (harmonyRaw.length >= minVoiceNotes) harmonyRaw.push(...bassRaw);
+      else melodyRaw.push(...bassRaw);
+      bassRaw.length = 0;
+    }
+    if (harmonyRaw.length > 0 && harmonyRaw.length < minVoiceNotes && melodyRaw.length >= 8) {
+      melodyRaw.push(...harmonyRaw);
+      harmonyRaw.length = 0;
+    }
+
     const leadProfile = computeTrackTimbreProfile(melodyRaw, detectedKey, features.percussiveRatio);
     const leadGuess = matchTrackInstrument(leadProfile, 'melody');
+    const leadIsSoloPoly = SOLO_POLYPHONIC_INSTRUMENTS.has(leadGuess.instrument);
+    const leadDef = INSTRUMENT_MAP[leadGuess.instrument];
+
     const melNotes = quantizeNotesToBeats(
       melodyRaw,
       detectedBpm,
@@ -1284,11 +1313,23 @@ export function buildTranscribedProject(
 
     if (harmNotes.length > 0) {
       const harmProfile = computeTrackTimbreProfile(harmonyRaw, detectedKey, features.percussiveRatio);
-      const harmMatch = matchTrackInstrument(harmProfile, 'harmony', leadGuess.instrument);
+      const rawHarmMatch = matchTrackInstrument(harmProfile, 'harmony', leadGuess.instrument);
+      const harmDist = timbreProfileDistance(leadProfile, harmProfile);
+      const keepSameAsLead =
+        leadIsSoloPoly &&
+        ((!hasRealDrums && harmDist < 0.45) || (hasRealDrums && harmDist < 0.24));
+      const harmInstrument = keepSameAsLead ? leadGuess.instrument : rawHarmMatch.instrument;
+      const harmReason = keepSameAsLead
+        ? `与主旋律同源声学特征，沿用「${leadDef?.shortLabel ?? leadGuess.instrument}」避免误加额外音色`
+        : rawHarmMatch.reason;
+      const harmAlternatives = keepSameAsLead
+        ? [rawHarmMatch.instrument, ...rawHarmMatch.alternatives].filter((id) => id !== harmInstrument).slice(0, 3)
+        : rawHarmMatch.alternatives;
+
       tracks.push({
         id: createId('trk'),
         name: `和声伴奏轨 (${engineTag})`,
-        instrument: harmMatch.instrument,
+        instrument: harmInstrument,
         color: '#38bdf8',
         volume: 0.72,
         pan: 0.14,
@@ -1299,19 +1340,30 @@ export function buildTranscribedProject(
       });
       hints.push({
         trackName: '和声伴奏轨',
-        instrument: harmMatch.instrument,
-        reason: harmMatch.reason,
-        alternatives: harmMatch.alternatives,
+        instrument: harmInstrument,
+        reason: harmReason,
+        alternatives: harmAlternatives,
       });
     }
 
     if (bassNotes.length > 0) {
       const bassProfile = computeTrackTimbreProfile(bassRaw, detectedKey, features.percussiveRatio);
-      const bassMatch = matchTrackInstrument(bassProfile, 'bass', leadGuess.instrument);
+      const rawBassMatch = matchTrackInstrument(bassProfile, 'bass', leadGuess.instrument);
+      const bassDist = timbreProfileDistance(leadProfile, bassProfile);
+      const fitsLeadRange = bassProfile.avgMidi >= (leadDef?.range[0] ?? 24) - 2;
+      const keepSameBassAsLead = leadIsSoloPoly && !hasRealDrums && fitsLeadRange && bassDist < 0.48;
+      const bassInstrument = keepSameBassAsLead ? leadGuess.instrument : rawBassMatch.instrument;
+      const bassReason = keepSameBassAsLead
+        ? `与主旋律同源低音声部，沿用「${leadDef?.shortLabel ?? leadGuess.instrument}」避免强加额外贝斯`
+        : rawBassMatch.reason;
+      const bassAlternatives = keepSameBassAsLead
+        ? [rawBassMatch.instrument, ...rawBassMatch.alternatives].filter((id) => id !== bassInstrument).slice(0, 3)
+        : rawBassMatch.alternatives;
+
       tracks.push({
         id: createId('trk'),
         name: `低音贝斯轨 (${engineTag})`,
-        instrument: bassMatch.instrument,
+        instrument: bassInstrument,
         color: '#34d399',
         volume: 0.84,
         pan: 0,
@@ -1322,57 +1374,54 @@ export function buildTranscribedProject(
       });
       hints.push({
         trackName: '低音贝斯轨',
-        instrument: bassMatch.instrument,
-        reason: bassMatch.reason,
-        alternatives: bassMatch.alternatives,
+        instrument: bassInstrument,
+        reason: bassReason,
+        alternatives: bassAlternatives,
       });
     }
   }
 
   // Optional Drum Track Extraction from sharp HPSS percussive spectrogram with acoustic kit classification
-  if (options.detectDrums) {
-    const drumRaw = extractDrumsFromFeatures(features, options.sensitivity);
-    if (drumRaw.length >= 4) {
-      const drumMatch = matchDrumKitInstrument({
-        percussiveRatio: features.percussiveRatio,
-        subKickTailRatio: features.subKickTailRatio,
-        midHandDrumRatio: features.midHandDrumRatio,
-        highHatRatio: features.highHatRatio,
-        pentatonicRatio: fullProfile.pentatonicRatio,
-        punchKickRatio: features.punchKickRatio,
-        brushNoiseRatio: features.brushNoiseRatio,
-        lofiDarkRatio: features.lofiDarkRatio,
-        epicLowBoomRatio: features.epicLowBoomRatio,
-        percCentroidHz: features.percCentroidHz,
-        bpm: detectedBpm,
-        leadHint: hints[0]?.instrument,
-      });
-      const drumNotes = quantizeNotesToBeats(
-        drumRaw,
-        detectedBpm,
-        quantizeOriginSec,
-        options.quantizeGrid || 0.25,
-        4
-      );
-      tracks.push({
-        id: createId('trk'),
-        name: '打击乐鼓组轨 (HPSS)',
-        instrument: drumMatch.instrument,
-        color: '#f97316',
-        volume: 0.74,
-        pan: 0,
-        muted: false,
-        solo: false,
-        transpose: 0,
-        notes: drumNotes,
-      });
-      hints.push({
-        trackName: '打击乐鼓组轨',
-        instrument: drumMatch.instrument,
-        reason: drumMatch.reason,
-        alternatives: drumMatch.alternatives,
-      });
-    }
+  if (hasRealDrums) {
+    const drumMatch = matchDrumKitInstrument({
+      percussiveRatio: features.percussiveRatio,
+      subKickTailRatio: features.subKickTailRatio,
+      midHandDrumRatio: features.midHandDrumRatio,
+      highHatRatio: features.highHatRatio,
+      pentatonicRatio: fullProfile.pentatonicRatio,
+      punchKickRatio: features.punchKickRatio,
+      brushNoiseRatio: features.brushNoiseRatio,
+      lofiDarkRatio: features.lofiDarkRatio,
+      epicLowBoomRatio: features.epicLowBoomRatio,
+      percCentroidHz: features.percCentroidHz,
+      bpm: detectedBpm,
+      leadHint: hints[0]?.instrument,
+    });
+    const drumNotes = quantizeNotesToBeats(
+      drumRaw,
+      detectedBpm,
+      quantizeOriginSec,
+      options.quantizeGrid || 0.25,
+      4
+    );
+    tracks.push({
+      id: createId('trk'),
+      name: '打击乐鼓组轨 (HPSS)',
+      instrument: drumMatch.instrument,
+      color: '#f97316',
+      volume: 0.74,
+      pan: 0,
+      muted: false,
+      solo: false,
+      transpose: 0,
+      notes: drumNotes,
+    });
+    hints.push({
+      trackName: '打击乐鼓组轨',
+      instrument: drumMatch.instrument,
+      reason: drumMatch.reason,
+      alternatives: drumMatch.alternatives,
+    });
   }
 
   // Fallback empty track if silent audio

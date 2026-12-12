@@ -57,6 +57,8 @@ export interface InstrumentMatchResult {
 
 export type TrackRole = 'melody' | 'harmony' | 'bass' | 'piano';
 
+export type AutoMatchTier = 'core' | 'contextual' | 'specialty';
+
 interface AcousticPrototype {
   id: InstrumentId;
   roles: TrackRole[];
@@ -72,6 +74,144 @@ interface AcousticPrototype {
   folkOnly?: boolean;
   nichePenalty?: number;
   reason: string;
+}
+
+/**
+ * Core mainstream instruments eligible for default automatic assignment without conservatism penalty.
+ * All 138 melodic instruments remain available for manual selection and Top-3 alternatives,
+ * while specialty/exotic timbres are prevented from being randomly forced onto ordinary songs.
+ */
+const CORE_AUTO_INSTRUMENTS = new Set<InstrumentId>([
+  // Keyboards
+  'grand_piano',
+  'bright_pop_piano',
+  'upright_piano',
+  'felt_piano',
+  'electric_piano',
+  'dx7_ep',
+  // Guitars
+  'acoustic_guitar',
+  'fingerstyle_guitar',
+  'nylon_guitar',
+  'electric_guitar',
+  'jazz_guitar',
+  'crunch_guitar',
+  'overdrive_guitar',
+  'metal_guitar',
+  // Vocals
+  'lead_vocal_soprano',
+  'pop_female_vocal',
+  'lead_vocal_tenor',
+  'pop_male_vocal',
+  // Strings
+  'violin',
+  'cello',
+  'string_ensemble',
+  'chamber_strings',
+  'soft_string_pad',
+  // Mainstream winds & brass
+  'flute',
+  'clarinet',
+  'alto_sax',
+  'tenor_sax',
+  'trumpet',
+  // Mainstream basses
+  'electric_bass',
+  'pick_bass',
+  'upright_bass',
+  'synth_sub_bass',
+  // Mainstream synths
+  'synth_lead',
+  'synth_supersaw',
+  'synth_pluck',
+  'synth_pad',
+  'synth_warm_pad',
+]);
+
+/**
+ * Contextual instruments: unlocked cleanly when the track's style/register/pentatonic cues clearly support them.
+ */
+const CONTEXTUAL_AUTO_INSTRUMENTS = new Set<InstrumentId>([
+  'wurlitzer_ep',
+  'lofi_keys',
+  'hammond_organ',
+  'pipe_organ',
+  'twelve_string_guitar',
+  'chorus_electric_guitar',
+  'muted_guitar',
+  'ukulele',
+  'harp',
+  'choir_pad',
+  'choir_aah',
+  'viola',
+  'contrabass',
+  'staccato_strings',
+  'pizzicato_strings',
+  'oboe',
+  'french_horn',
+  'trombone',
+  'brass_section',
+  'soprano_sax',
+  'marimba',
+  'vibraphone',
+  'celesta',
+  'slap_bass',
+  'fretless_bass',
+  'future_bass_chord',
+  'synth_brass',
+  'synth_arp_bell',
+  'chiptune_lead',
+  'chiptune_square',
+  // Core pentatonic Chinese folk
+  'guzheng',
+  'guqin',
+  'pipa',
+  'zhongruan',
+  'dizi',
+  'xiao',
+  'erhu',
+]);
+
+/** Self-contained polyphonic instruments that frequently play melody + harmony + bass alone */
+export const SOLO_POLYPHONIC_INSTRUMENTS = new Set<InstrumentId>([
+  'grand_piano',
+  'bright_pop_piano',
+  'upright_piano',
+  'felt_piano',
+  'electric_piano',
+  'dx7_ep',
+  'acoustic_guitar',
+  'fingerstyle_guitar',
+  'nylon_guitar',
+  'electric_guitar',
+  'jazz_guitar',
+  'harp',
+  'guzheng',
+  'guqin',
+  'pipa',
+]);
+
+export function getAutoMatchTier(id: InstrumentId): AutoMatchTier {
+  if (CORE_AUTO_INSTRUMENTS.has(id)) return 'core';
+  if (CONTEXTUAL_AUTO_INSTRUMENTS.has(id)) return 'contextual';
+  return 'specialty';
+}
+
+/**
+ * Measures normalized acoustic similarity between two split tracks (0 = identical timbre, 1+ = very different).
+ * Used to detect when melody, harmony, and bass actually come from the same solo polyphonic instrument.
+ */
+export function timbreProfileDistance(a: TrackTimbreProfile, b: TrackTimbreProfile): number {
+  if (a.noteCount === 0 || b.noteCount === 0) return 1;
+  const dAtt = (clamp01(a.avgAttack) - clamp01(b.avgAttack)) * 1.4;
+  const dSus = (clamp01(a.avgSustain) - clamp01(b.avgSustain)) * 1.5;
+  const dFlat = (clamp01(a.avgFlatness / 0.35) - clamp01(b.avgFlatness / 0.35)) * 1.1;
+  const dVib = (clamp01(a.avgVibratoCents / 35) - clamp01(b.avgVibratoCents / 35)) * 1.4;
+  const dHarm = (clamp01(a.avgUpperHarmRatio) - clamp01(b.avgUpperHarmRatio)) * 0.9;
+  const dCent = (clamp01((a.avgCentroidHz - 300) / 3700) - clamp01((b.avgCentroidHz - 300) / 3700)) * 0.75;
+  return Math.sqrt(
+    dAtt * dAtt + dSus * dSus + dFlat * dFlat + dVib * dVib + dHarm * dHarm + dCent * dCent
+  );
 }
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
@@ -2367,19 +2507,37 @@ export function matchTrackInstrument(
     const dOdd = (feat.oddBias - p.oddBias) * 0.95;
     const dVib = (feat.vibrato - p.vibrato) * 1.55;
 
-    let dist =
-      Math.sqrt(
-        dCent * dCent +
-          dRoll * dRoll +
-          dFlat * dFlat +
-          dAtt * dAtt +
-          dSus * dSus +
-          dHarm * dHarm +
-          dOdd * dOdd +
-          dVib * dVib
-      ) +
-      regPen +
-      (p.nichePenalty ?? 0);
+    const rawAcousticDist = Math.sqrt(
+      dCent * dCent +
+        dRoll * dRoll +
+        dFlat * dFlat +
+        dAtt * dAtt +
+        dSus * dSus +
+        dHarm * dHarm +
+        dOdd * dOdd +
+        dVib * dVib
+    );
+
+    // Tiered conservatism guard: prevent niche/exotic instruments from being hallucinated onto ordinary songs.
+    // Core mainstream instruments have zero penalty; contextual instruments need style/acoustic support;
+    // specialty instruments require an unmistakable acoustic signature or remain as optional alternatives.
+    const tier = getAutoMatchTier(p.id);
+    let tierPenalty = 0;
+    if (tier === 'contextual') {
+      const styleSupported =
+        (p.folkOnly && isPentatonicFolk) ||
+        (role === 'harmony' && Boolean(activeStyle?.harmonyBonus.has(p.id))) ||
+        (role === 'bass' && Boolean(activeStyle?.bassBonus.has(p.id))) ||
+        ((p.id === 'chiptune_lead' || p.id === 'chiptune_square') &&
+          profile.avgOddRatio >= 0.82 &&
+          profile.avgFlatness <= 0.05 &&
+          profile.avgAttack >= 0.84);
+      tierPenalty = styleSupported ? 0 : 0.24;
+    } else if (tier === 'specialty') {
+      tierPenalty = p.folkOnly && isPentatonicFolk ? 0.34 : 0.62;
+    }
+
+    let dist = rawAcousticDist + regPen + tierPenalty + (p.nichePenalty ?? 0);
 
     // Physical acoustics coherence: wide-range polyphonic percussive zero-vibrato music is keyboard/piano, not wind/brass
     if (isWidePolyKeyboardLike) {
@@ -2412,6 +2570,8 @@ export function matchTrackInstrument(
     if (role === 'harmony' && leadHint) {
       if (leadIsPiano && p.id === leadHint) {
         dist -= 0.32;
+      } else if (SOLO_POLYPHONIC_INSTRUMENTS.has(leadHint) && p.id === leadHint) {
+        dist -= 0.28;
       }
       if (activeStyle?.harmonyBonus.has(p.id)) {
         dist -= 0.16;
@@ -2489,9 +2649,7 @@ const JAZZ_LEADS = new Set<InstrumentId>([
 const LOFI_LEADS = new Set<InstrumentId>([
   'lofi_keys',
   'tape_piano',
-  'felt_piano',
   'rhodes_pad',
-  'vocal_alto_hum',
 ]);
 
 /**
@@ -2522,8 +2680,8 @@ export function matchDrumKitInstrument(features: DrumTimbreFeatures): Instrument
 
   if (
     features.subKickTailRatio < 0.56 &&
-    ((epicBoom >= 0.56 && features.highHatRatio < 0.16) ||
-      (lead !== undefined && ORCHESTRAL_LEADS.has(lead) && epicBoom >= 0.42 && features.highHatRatio < 0.22))
+    ((epicBoom >= 0.62 && features.highHatRatio < 0.12) ||
+      (lead !== undefined && ORCHESTRAL_LEADS.has(lead) && epicBoom >= 0.48 && features.highHatRatio < 0.18))
   ) {
     return {
       instrument: 'drum_orchestral_taiko',
@@ -2549,9 +2707,9 @@ export function matchDrumKitInstrument(features: DrumTimbreFeatures): Instrument
   }
 
   if (
-    (punchKick >= 0.34 && features.highHatRatio >= 0.3 && (features.bpm ?? 110) >= 114) ||
-    (lead !== undefined && EDM_LEADS.has(lead) && punchKick >= 0.22) ||
-    (features.subKickTailRatio >= 0.26 && features.highHatRatio >= 0.34 && punchKick >= 0.28)
+    (punchKick >= 0.38 && features.highHatRatio >= 0.32 && (features.bpm ?? 110) >= 116) ||
+    (lead !== undefined && EDM_LEADS.has(lead) && punchKick >= 0.28 && features.highHatRatio >= 0.22) ||
+    (features.subKickTailRatio >= 0.3 && features.highHatRatio >= 0.36 && punchKick >= 0.32)
   ) {
     return {
       instrument: 'drum_edm_909',
@@ -2561,8 +2719,8 @@ export function matchDrumKitInstrument(features: DrumTimbreFeatures): Instrument
   }
 
   if (
-    (brushNoise >= 0.36 && punchKick < 0.26 && features.midHandDrumRatio < 0.48) ||
-    (lead !== undefined && JAZZ_LEADS.has(lead) && brushNoise >= 0.24 && punchKick < 0.32)
+    (brushNoise >= 0.42 && punchKick < 0.22 && features.midHandDrumRatio < 0.42) ||
+    (lead !== undefined && JAZZ_LEADS.has(lead) && brushNoise >= 0.3 && punchKick < 0.26)
   ) {
     return {
       instrument: 'drum_jazz_brush',
@@ -2572,8 +2730,8 @@ export function matchDrumKitInstrument(features: DrumTimbreFeatures): Instrument
   }
 
   if (
-    (lofiDark >= 0.6 && features.highHatRatio < 0.16 && features.subKickTailRatio >= 0.14) ||
-    (lead !== undefined && LOFI_LEADS.has(lead) && features.highHatRatio < 0.22)
+    (lofiDark >= 0.68 && features.highHatRatio < 0.12 && features.subKickTailRatio >= 0.18) ||
+    (lead !== undefined && LOFI_LEADS.has(lead) && features.highHatRatio < 0.16 && lofiDark >= 0.52)
   ) {
     return {
       instrument: 'drum_lofi_vinyl',
