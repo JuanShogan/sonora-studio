@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AudioLines,
   Brain,
@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { audioEngine } from '../audio/audioEngine';
+import { LiveInstrumentStage, MiniMeterBars } from './LiveInstrumentStage';
 import { CATEGORY_META, INSTRUMENT_MAP, INSTRUMENTS } from '../data/instruments';
 import { PRESET_SCORES } from '../data/presets';
 import {
@@ -36,6 +37,7 @@ import {
   TranscriptionResult,
 } from '../types/music';
 import { parseMidiFile } from '../utils/midiCodec';
+import { summarizeLiveInstruments } from '../utils/liveInstruments';
 import { getKeyInfo } from '../utils/musicTheory';
 
 export interface ImportedAudioPayload {
@@ -66,6 +68,11 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
   const [result, setResult] = useState<TranscriptionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [previewMode, setPreviewMode] = useState<PreviewMode>('none');
+  const [previewProgress, setPreviewProgress] = useState<{
+    currentBeat: number;
+    currentSec: number;
+    totalSec: number;
+  } | null>(null);
 
   const neuralCacheRef = useRef<NeuralInferenceCache | null>(null);
 
@@ -82,6 +89,7 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
   const stopAnyPreview = () => {
     audioEngine.stopPreviewProject();
     setPreviewMode('none');
+    setPreviewProgress(null);
   };
 
   useEffect(() => {
@@ -157,6 +165,31 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
       ctx.stroke();
     }
   }, [result]);
+
+  const isScorePreviewing = previewMode === 'score' || previewMode === 'both';
+
+  const previewLiveSummary = useMemo(() => {
+    if (!result) return null;
+    const base = summarizeLiveInstruments(
+      result.project,
+      previewProgress?.currentBeat ?? 0,
+      isScorePreviewing,
+      { includeAudioClips: false }
+    );
+    if (previewMode === 'original') {
+      return {
+        ...base,
+        headline: fileName || '原始导入音频',
+        subline: '正在播放原音频参考（未叠加合成乐器）',
+      };
+    }
+    return base;
+  }, [result, previewProgress?.currentBeat, isScorePreviewing, previewMode, fileName]);
+
+  const previewLiveMap = useMemo(
+    () => new Map((previewLiveSummary?.tracks ?? []).map((s) => [s.trackId, s])),
+    [previewLiveSummary]
+  );
 
   if (!open) return null;
 
@@ -320,13 +353,18 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
     }
     if (!result) return;
     setPreviewMode(mode);
+    setPreviewProgress({ currentBeat: 0, currentSec: 0, totalSec: 22 });
     audioEngine.previewTranscribedProject(result.project, {
       originalBuffer: audioBuffer,
       trimStartSec: result.meta.audioTrimStartSec ?? 0,
       playOriginal: mode === 'original' || mode === 'both',
       playScore: mode === 'score' || mode === 'both',
       maxSeconds: 22,
-      onEnded: () => setPreviewMode('none'),
+      onProgress: (p) => setPreviewProgress(p),
+      onEnded: () => {
+        setPreviewMode('none');
+        setPreviewProgress(null);
+      },
     });
   };
 
@@ -340,13 +378,18 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
         ),
       };
       if (previewMode !== 'none') {
+        setPreviewProgress({ currentBeat: 0, currentSec: 0, totalSec: 22 });
         audioEngine.previewTranscribedProject(updatedProject, {
           originalBuffer: audioBuffer,
           trimStartSec: prev.meta.audioTrimStartSec ?? 0,
           playOriginal: previewMode === 'original' || previewMode === 'both',
           playScore: previewMode === 'score' || previewMode === 'both',
           maxSeconds: 22,
-          onEnded: () => setPreviewMode('none'),
+          onProgress: (p) => setPreviewProgress(p),
+          onEnded: () => {
+            setPreviewMode('none');
+            setPreviewProgress(null);
+          },
         });
       } else {
         audioEngine.previewInstrumentDemo(nextInstrument);
@@ -843,15 +886,56 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
 
               <div className="relative overflow-hidden rounded-[12px] border border-[#ebebeb] bg-white">
                 <canvas ref={specCanvasRef} width={780} height={116} className="block h-[116px] w-full" />
+                {previewMode !== 'none' && previewProgress && (
+                  <div
+                    className="pointer-events-none absolute top-0 bottom-0 w-[2px] bg-[#0a0a0a] shadow-[0_0_8px_#76fb91]"
+                    style={{
+                      left: `${Math.max(
+                        0,
+                        Math.min(
+                          100,
+                          (((result.meta.audioTrimStartSec ?? 0) + previewProgress.currentSec) /
+                            Math.max(0.5, result.meta.durationSeconds)) *
+                            100
+                        )
+                      )}%`,
+                    }}
+                  >
+                    <span className="absolute -top-0.5 -left-1 h-2.5 w-2.5 rounded-full bg-[#76fb91] ring-2 ring-black" />
+                  </div>
+                )}
                 <span className="pointer-events-none absolute top-1.5 right-2 rounded-full bg-white/85 px-2 py-0.5 text-[10px] text-[#52525b] backdrop-blur-xs">
-                  灰黑频谱 · 荧光绿为识别音符叠加
+                  {previewMode !== 'none' && previewProgress
+                    ? `试听中 ${previewProgress.currentSec.toFixed(1)}s · 荧光绿为识别音符`
+                    : '灰黑频谱 · 荧光绿为识别音符叠加'}
                 </span>
               </div>
+
+              {/* Real-time Now-Playing Instrument Stage Strip inside Preview */}
+              {previewLiveSummary && (
+                <LiveInstrumentStage
+                  compact
+                  summary={previewLiveSummary}
+                  isPlaying={isScorePreviewing}
+                  statusTag={
+                    previewMode === 'original'
+                      ? '原音频试听'
+                      : previewMode === 'both'
+                        ? '原声+扒谱'
+                        : previewMode === 'score'
+                          ? '此刻发声'
+                          : '当前应用乐器'
+                  }
+                />
+              )}
 
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {result.project.tracks.map((tr, idx) => {
                   const hint = result.meta.detectedInstrumentHints[idx];
                   const inst = INSTRUMENT_MAP[tr.instrument];
+                  const live = previewLiveMap.get(tr.id);
+                  const isSoundingNow = Boolean(live?.isSounding);
+                  const liveNoteText = live?.activeLabels.join(' · ') ?? '';
                   const isDrumTrack = Boolean(inst?.isPercussion);
                   const quickCandidates: InstrumentId[] = [];
                   if (hint?.instrument) quickCandidates.push(hint.instrument);
@@ -864,18 +948,52 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                   return (
                     <div
                       key={tr.id}
-                      className="flex flex-col gap-2 rounded-[12px] border border-[#f0f0f0] bg-[#fafafa] px-3 py-2.5 text-xs"
+                      className={`flex flex-col gap-2 rounded-[12px] border px-3 py-2.5 text-xs transition-all duration-150 ${
+                        isSoundingNow
+                          ? 'border-[#76fb91] bg-[#effff2] shadow-[0_4px_14px_rgba(118,251,145,0.28)]'
+                          : 'border-[#f0f0f0] bg-[#fafafa]'
+                      }`}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 font-semibold text-black">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5 font-semibold text-black">
                             <span
-                              className="h-2 w-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: tr.color }}
+                              className={`h-2 w-2 shrink-0 rounded-full transition-transform ${
+                                isSoundingNow ? 'scale-125 bg-[#16a34a] ring-4 ring-[#76fb91]/50' : ''
+                              }`}
+                              style={!isSoundingNow ? { backgroundColor: tr.color } : undefined}
                             />
                             <span className="truncate">{tr.name}</span>
+                            {isSoundingNow && (
+                              <MiniMeterBars active={true} intensity={live?.intensity ?? 0.65} />
+                            )}
                           </div>
-                          <div className="mt-0.5 text-[10.5px] leading-snug text-[#73767d]">
+                          {/* Prominent Applied Instrument Banner */}
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                                isSoundingNow
+                                  ? 'bg-black text-[#76fb91] shadow-2xs'
+                                  : 'bg-[#18181b] text-white'
+                              }`}
+                            >
+                              <span
+                                className="h-1.5 w-1.5 rounded-full"
+                                style={{ backgroundColor: isSoundingNow ? '#76fb91' : inst?.accentColor ?? tr.color }}
+                              />
+                              <span>{inst?.name ?? tr.instrument}</span>
+                            </span>
+                            {isSoundingNow && liveNoteText ? (
+                              <span className="font-mono-num rounded-full border border-[#76fb91] bg-white px-2 py-0.5 text-[10px] font-semibold text-black">
+                                正在发声 · {liveNoteText}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] text-[#8a8d93]">
+                                {inst ? CATEGORY_META[inst.category].label : ''}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-1 text-[10.5px] leading-snug text-[#73767d]">
                             {hint ? hint.reason : inst?.description}
                           </div>
                         </div>
@@ -884,7 +1002,7 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                         </span>
                       </div>
 
-                      {/* 1-click restoration timbre chips + full 88-instrument selector */}
+                      {/* 1-click restoration timbre chips + full instrument selector */}
                       <div className="flex flex-wrap items-center gap-1">
                         {quickCandidates.slice(0, 4).map((candId) => {
                           const cand = INSTRUMENT_MAP[candId];

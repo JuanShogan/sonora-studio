@@ -48,6 +48,7 @@ class SonoraAudioEngine {
   private previewHandles: LiveNoteHandle[] = [];
   private previewAudioNode: AudioBufferSourceNode | null = null;
   private previewStopTimer: number | null = null;
+  private previewRafId: number | null = null;
   private mastering: MasteringChain | null = null;
   private masteringKey = '';
   private previewMasteringOverride: ScoreProject | null = null;
@@ -753,6 +754,7 @@ class SonoraAudioEngine {
       playOriginal?: boolean;
       playScore?: boolean;
       maxSeconds?: number;
+      onProgress?: (state: { currentBeat: number; currentSec: number; totalSec: number }) => void;
       onEnded?: () => void;
     } = {}
   ) {
@@ -766,6 +768,7 @@ class SonoraAudioEngine {
       playOriginal = false,
       playScore = true,
       maxSeconds = 18,
+      onProgress,
       onEnded,
     } = options;
 
@@ -827,6 +830,23 @@ class SonoraAudioEngine {
     }
 
     const totalMs = Math.max(400, Math.ceil((maxEndSec + 0.35) * 1000));
+    const totalSec = Math.max(0.4, maxEndSec);
+
+    if (onProgress) {
+      const tick = () => {
+        if (!this.ctx || this.previewStopTimer === null) return;
+        const elapsed = Math.max(0, this.ctx.currentTime - now);
+        const currentBeat = elapsed / secPerBeat;
+        onProgress({
+          currentBeat,
+          currentSec: Math.min(totalSec, elapsed),
+          totalSec,
+        });
+        this.previewRafId = window.requestAnimationFrame(tick);
+      };
+      this.previewRafId = window.requestAnimationFrame(tick);
+    }
+
     this.previewStopTimer = window.setTimeout(() => {
       this.stopPreviewProject();
       onEnded?.();
@@ -834,6 +854,10 @@ class SonoraAudioEngine {
   }
 
   public stopPreviewProject() {
+    if (this.previewRafId !== null) {
+      window.cancelAnimationFrame(this.previewRafId);
+      this.previewRafId = null;
+    }
     if (this.previewStopTimer !== null) {
       clearTimeout(this.previewStopTimer);
       this.previewStopTimer = null;

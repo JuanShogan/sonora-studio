@@ -38,6 +38,7 @@ import { AudioTranscriberModal } from './components/AudioTranscriberModal';
 import { ChordStrip } from './components/ChordStrip';
 import { InstrumentPickerModal } from './components/InstrumentPickerModal';
 import { JianpuView } from './components/JianpuView';
+import { LiveInstrumentStage, MiniMeterBars } from './components/LiveInstrumentStage';
 import { PianoRollView } from './components/PianoRollView';
 import { SpectrumVisualizer } from './components/SpectrumVisualizer';
 import { StaffView } from './components/StaffView';
@@ -48,6 +49,7 @@ import { useViewportMode } from './hooks/useViewportMode';
 import { cloneProject, PRESET_SCORES } from './data/presets';
 import { InstrumentId, NoteEvent, ScoreProject, ScoreViewTab, Track } from './types/music';
 import { analyzeProjectChords } from './utils/chordAnalysis';
+import { summarizeLiveInstruments } from './utils/liveInstruments';
 import { exportScoreToMidi } from './utils/midiCodec';
 import { exportScoreToMusicXml } from './utils/musicXml';
 import {
@@ -218,6 +220,16 @@ export default function App() {
   const totalBeats = useMemo(
     () => projectEndBeat(project, getScoreTotalBeats(project.tracks, project.timeSignature.numerator || 4)),
     [project]
+  );
+
+  const liveInstrumentSummary = useMemo(
+    () => summarizeLiveInstruments(project, playback.currentBeat, playback.isPlaying),
+    [project, playback.currentBeat, playback.isPlaying]
+  );
+
+  const liveStateByTrackId = useMemo(
+    () => new Map(liveInstrumentSummary.tracks.map((s) => [s.trackId, s])),
+    [liveInstrumentSummary.tracks]
   );
 
   const totalNotes = useMemo(
@@ -820,10 +832,14 @@ export default function App() {
               aria-hidden="true"
             />
             <div className="syn-mint-hero relative flex items-center gap-4 px-4 py-2">
-              <div className="min-w-[82px]">
-                <div className="flex items-center gap-1 text-[10px] font-medium text-black/60">
-                  <Sparkles className="h-3 w-3 text-black" />
-                  <span>实时演奏</span>
+              <div className="min-w-[104px] max-w-[168px]">
+                <div className="flex items-center gap-1 text-[10px] font-medium text-black/65">
+                  <Sparkles className="h-3 w-3 shrink-0 text-black" />
+                  <span className="truncate">
+                    {playback.isPlaying && liveInstrumentSummary.soundingTracks.length > 0
+                      ? liveInstrumentSummary.headline
+                      : '实时演奏'}
+                  </span>
                 </div>
                 <div className="font-mono-num text-lg font-semibold leading-tight text-black">
                   {formatBeatPosition(playback.currentBeat, project.timeSignature.numerator || 4)}
@@ -945,8 +961,19 @@ export default function App() {
             aria-hidden="true"
           />
         )}
-        {/* Left 72%: Main Score Bento Card + Collapsible Virtual Instrument Card */}
-        <main className="relative flex min-w-0 flex-1 flex-col gap-3 overflow-hidden">
+        {/* Left 72%: Live Instrument Stage + Chord Strip + Main Score Bento Card + Virtual Deck */}
+        <main className="relative flex min-w-0 flex-1 flex-col gap-2.5 overflow-hidden">
+          <LiveInstrumentStage
+            summary={liveInstrumentSummary}
+            selectedTrackId={activeTrack?.id}
+            isPlaying={playback.isPlaying}
+            onSelectTrack={setSelectedTrackId}
+            onOpenInstrumentPicker={(trackId) => {
+              setSelectedTrackId(trackId);
+              setPickerTrackId(trackId);
+            }}
+          />
+
           <ChordStrip
             segments={chordSegments}
             beatsPerMeasure={measureBeats}
@@ -1163,7 +1190,9 @@ export default function App() {
                 {project.tracks.map((tr, idx) => {
                   const isSelected = tr.id === activeTrack?.id;
                   const inst = INSTRUMENT_MAP[tr.instrument];
-                  const isSoundingNow = (playback.activeNotesByTrack[tr.id]?.length ?? 0) > 0;
+                  const live = liveStateByTrackId.get(tr.id);
+                  const isSoundingNow = Boolean(live?.isSounding);
+                  const liveNoteText = live?.activeLabels.join(' · ') ?? '';
                   const volPct = Math.round(tr.volume * 100);
 
                   return (
@@ -1171,16 +1200,18 @@ export default function App() {
                       key={tr.id}
                       onClick={() => setSelectedTrackId(tr.id)}
                       className={`group relative cursor-pointer rounded-[14px] border p-3 transition-all ${
-                        isSelected
-                          ? 'border-black/15 bg-[#f7faf7] shadow-[0_2px_12px_rgba(0,0,0,0.04)]'
-                          : 'border-[#f0f0f0] bg-white hover:border-[#dcdcdc] hover:bg-[#fafafa]'
+                        isSoundingNow
+                          ? 'border-[#76fb91] bg-[#effff2] shadow-[0_4px_16px_rgba(118,251,145,0.24)]'
+                          : isSelected
+                            ? 'border-black/15 bg-[#f7faf7] shadow-[0_2px_12px_rgba(0,0,0,0.04)]'
+                            : 'border-[#f0f0f0] bg-white hover:border-[#dcdcdc] hover:bg-[#fafafa]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1.5">
                         <div className="flex min-w-0 flex-1 items-center gap-2">
                           <span
                             className={`h-2 w-2 shrink-0 rounded-full transition-transform ${
-                              isSoundingNow ? 'scale-125 bg-[#76fb91] ring-4 ring-[#76fb91]/30' : ''
+                              isSoundingNow ? 'scale-125 bg-[#16a34a] ring-4 ring-[#76fb91]/50' : ''
                             }`}
                             style={!isSoundingNow ? { backgroundColor: tr.color } : undefined}
                           />
@@ -1193,7 +1224,10 @@ export default function App() {
                           />
                         </div>
 
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1.5">
+                          {isSoundingNow && (
+                            <MiniMeterBars active={true} intensity={live?.intensity ?? 0.6} />
+                          )}
                           <span className="font-mono-num text-[10px] text-[#8a8d93]">
                             {String(idx + 1).padStart(2, '0')}
                           </span>
@@ -1211,7 +1245,7 @@ export default function App() {
                         </div>
                       </div>
 
-                      {/* Instrument Switch Pill */}
+                      {/* Instrument Switch Pill — lights up in high-contrast ink+mint when sounding */}
                       <button
                         type="button"
                         onClick={(e) => {
@@ -1219,11 +1253,33 @@ export default function App() {
                           setSelectedTrackId(tr.id);
                           setPickerTrackId(tr.id);
                         }}
-                        className="mt-2 flex w-full items-center justify-between rounded-[10px] bg-[#f2f2f2] px-2.5 py-1.5 text-[11px] font-medium text-[#18181b] transition hover:bg-[#e8ffed]"
+                        className={`mt-2 flex w-full items-center justify-between rounded-[10px] px-2.5 py-1.5 text-[11px] font-medium transition ${
+                          isSoundingNow
+                            ? 'bg-black text-white shadow-xs'
+                            : 'bg-[#f2f2f2] text-[#18181b] hover:bg-[#e8ffed]'
+                        }`}
                       >
-                        <span className="truncate">{inst?.name ?? tr.instrument}</span>
-                        <span className="ml-2 flex shrink-0 items-center gap-0.5 text-[10px] text-[#666]">
-                          <span>{isAudioTrack(tr) ? '原声轨' : `${tr.notes.length} 音`}</span>
+                        <span className="flex min-w-0 items-center gap-1.5 truncate">
+                          <span
+                            className="h-1.5 w-1.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: isSoundingNow ? '#76fb91' : inst?.accentColor ?? tr.color }}
+                          />
+                          <span className="truncate font-semibold">
+                            {isAudioTrack(tr) ? '原声参考轨' : inst?.name ?? tr.instrument}
+                          </span>
+                        </span>
+                        <span
+                          className={`ml-2 flex shrink-0 items-center gap-1 text-[10px] ${
+                            isSoundingNow ? 'font-mono-num font-semibold text-[#76fb91]' : 'text-[#666]'
+                          }`}
+                        >
+                          <span>
+                            {isSoundingNow && liveNoteText
+                              ? liveNoteText
+                              : isAudioTrack(tr)
+                                ? '原声轨'
+                                : `${tr.notes.length} 音`}
+                          </span>
                           <ArrowUpRight className="h-3 w-3" />
                         </span>
                       </button>
