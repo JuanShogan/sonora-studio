@@ -72,31 +72,31 @@ const PROTOTYPES: AcousticPrototype[] = [
   // ===== Keyboards & Pianos =====
   {
     id: 'grand_piano',
-    roles: ['melody', 'harmony', 'piano'],
-    midiRange: [28, 96],
-    centroid: 0.36,
-    rolloff: 0.42,
+    roles: ['melody', 'harmony', 'piano', 'bass'],
+    midiRange: [24, 100],
+    centroid: 0.34,
+    rolloff: 0.4,
     flatness: 0.14,
     attack: 0.72,
-    sustain: 0.42,
-    upperHarm: 0.52,
+    sustain: 0.48,
+    upperHarm: 0.54,
     oddBias: 0.52,
-    vibrato: 0.06,
-    reason: '均衡瞬态起音、清晰泛音与自然衰减，匹配音乐会三角钢琴',
+    vibrato: 0.08,
+    reason: '均衡瞬态起音、宽广音域与自然衰减，匹配音乐会三角钢琴',
   },
   {
     id: 'felt_piano',
-    roles: ['melody', 'harmony', 'piano'],
-    midiRange: [36, 88],
+    roles: ['melody', 'harmony', 'piano', 'bass'],
+    midiRange: [28, 96],
     centroid: 0.18,
-    rolloff: 0.2,
-    flatness: 0.1,
-    attack: 0.5,
-    sustain: 0.4,
-    upperHarm: 0.28,
-    oddBias: 0.58,
-    vibrato: 0.05,
-    reason: '柔和低通泛音与温暖触键瞬态，匹配毡布柔音钢琴',
+    rolloff: 0.22,
+    flatness: 0.12,
+    attack: 0.56,
+    sustain: 0.5,
+    upperHarm: 0.36,
+    oddBias: 0.56,
+    vibrato: 0.08,
+    reason: '柔和温暖泛音与细腻触键瞬态，匹配毡布柔音钢琴',
   },
   {
     id: 'electric_piano',
@@ -1018,6 +1018,30 @@ export function matchTrackInstrument(
   }
 
   const isPentatonicFolk = profile.pentatonicRatio >= 0.87 && profile.noteCount >= 8;
+  const pitchSpan = Math.max(0, profile.maxMidi - profile.minMidi);
+  const isWidePolyKeyboardLike =
+    profile.avgVibratoCents <= 10 &&
+    profile.percussiveRatio >= 0.18 &&
+    (profile.polyphonyDensity >= 1.65 || pitchSpan >= 34);
+  const leadIsPiano =
+    leadHint === 'grand_piano' ||
+    leadHint === 'felt_piano' ||
+    leadHint === 'electric_piano';
+
+  const WIND_BRASS_MONO = new Set<InstrumentId>([
+    'french_horn',
+    'trumpet',
+    'tuba',
+    'flute',
+    'pan_flute',
+    'ocarina',
+    'clarinet',
+    'oboe',
+    'alto_sax',
+    'tenor_sax',
+    'harmonica',
+  ]);
+  const PIANO_FAMILY = new Set<InstrumentId>(['grand_piano', 'felt_piano', 'electric_piano']);
 
   // Normalize measured descriptors onto 0..1 feature axes
   const feat = {
@@ -1035,6 +1059,10 @@ export function matchTrackInstrument(
 
   for (const p of PROTOTYPES) {
     if (!p.roles.includes(role)) continue;
+    // Piano on bass role is reserved for piano-led arrangements so rock/pop bass tracks stay bass instruments
+    if (role === 'bass' && (p.id === 'grand_piano' || p.id === 'felt_piano') && !leadIsPiano) {
+      continue;
+    }
     // Keep specialized Chinese folk timbres reserved for clearly pentatonic / folk-led arrangements
     const leadIsFolk =
       leadHint === 'guzheng' ||
@@ -1045,12 +1073,18 @@ export function matchTrackInstrument(
       leadHint === 'erhu';
     if (p.folkOnly && !isPentatonicFolk && !leadIsFolk) continue;
 
-    // Register penalty when track's average pitch sits outside the instrument's sweet spot
+    // Register penalty: check both average register AND extreme out-of-range notes (e.g. D6 on a French Horn!)
     let regPen = 0;
     if (profile.avgMidi < p.midiRange[0]) {
-      regPen = ((p.midiRange[0] - profile.avgMidi) / 12) * 0.48;
+      regPen += ((p.midiRange[0] - profile.avgMidi) / 12) * 0.48;
     } else if (profile.avgMidi > p.midiRange[1]) {
-      regPen = ((profile.avgMidi - p.midiRange[1]) / 12) * 0.48;
+      regPen += ((profile.avgMidi - p.midiRange[1]) / 12) * 0.48;
+    }
+    if (profile.maxMidi > p.midiRange[1] + 5 && WIND_BRASS_MONO.has(p.id)) {
+      regPen += ((profile.maxMidi - p.midiRange[1] - 5) / 12) * 0.35;
+    }
+    if (profile.minMidi < p.midiRange[0] - 5 && WIND_BRASS_MONO.has(p.id)) {
+      regPen += ((p.midiRange[0] - 5 - profile.minMidi) / 12) * 0.25;
     }
 
     // Weighted acoustic distance across all 8 timbre dimensions
@@ -1074,11 +1108,29 @@ export function matchTrackInstrument(
         dVib * dVib
     ) + regPen;
 
+    // Physical acoustics coherence: wide-range polyphonic percussive zero-vibrato music is keyboard/piano, not wind/brass!
+    if (isWidePolyKeyboardLike) {
+      if (PIANO_FAMILY.has(p.id)) {
+        dist -= 0.34;
+      } else if (WIND_BRASS_MONO.has(p.id)) {
+        dist += 0.38;
+      } else if (p.id === 'lofi_keys' && profile.avgVibratoCents <= 6) {
+        dist += 0.18;
+      }
+    }
+    // Avoid choosing heavily detuned dark EDM Reese bass unless the source actually has synth/vibrato/distortion traits
+    if (p.id === 'synth_reese_bass' && profile.avgVibratoCents < 12 && leadHint !== 'synth_lead' && leadHint !== 'synth_supersaw') {
+      dist += 0.38;
+    }
+
     // Musical style coherence bonuses
     if (p.folkOnly && isPentatonicFolk) {
       dist -= 0.42; // strongly reward authentic Chinese folk match on pentatonic melodies!
     }
     if (role === 'harmony' && leadHint) {
+      if (leadIsPiano && p.id === leadHint) {
+        dist -= 0.32;
+      }
       if ((leadHint === 'violin' || leadHint === 'flute' || leadHint === 'oboe') && (p.id === 'string_ensemble' || p.id === 'harp' || p.id === 'felt_piano')) {
         dist -= 0.16;
       }
@@ -1090,6 +1142,9 @@ export function matchTrackInstrument(
       }
     }
     if (role === 'bass' && leadHint) {
+      if (leadIsPiano && (p.id === 'grand_piano' || p.id === 'felt_piano')) {
+        dist -= p.id === leadHint ? 0.45 : 0.32;
+      }
       if ((leadHint === 'violin' || leadHint === 'flute' || leadHint === 'string_ensemble') && p.id === 'cello') {
         dist -= 0.18;
       }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PRESET_SCORES } from '../data/presets';
 import { transcribeAudioSamples } from '../transcription/audioTranscriber';
 import { decodeBasicPitchActivations, decodeNeuralCache } from '../transcription/neuralTranscriber';
-import { computeSharedAudioFeatures } from '../transcription/postProcess';
+import { computeSharedAudioFeatures, suppressHarmonicGhosts } from '../transcription/postProcess';
 import {
   computeTrackTimbreProfile,
   matchDrumKitInstrument,
@@ -383,5 +383,85 @@ describe('Basic Pitch Neural Activation Decoder & Instant Cache Redecode', () =>
         pentatonicRatio: 0.94,
       }).instrument
     ).toBe('tanggu');
+  });
+
+  it('rejects Basic Pitch sustain-tail onset ripples without chopping held notes and removes sub-octave bleed', () => {
+    const nFrames = 140;
+    const frames: Float32Array[] = Array.from({ length: nFrames }, () => new Float32Array(88));
+    const onsets: Float32Array[] = Array.from({ length: nFrames }, () => new Float32Array(88));
+
+    // Held D6 (midi 86 -> bin 65) from frame 10..80 with one strong real onset at 10
+    // and two spurious weak sustain-tail ripples at 24 and 46 while frame stays flat at 0.72
+    onsets[10][65] = 0.88;
+    onsets[24][65] = 0.52;
+    onsets[46][65] = 0.51;
+    for (let t = 10; t <= 80; t++) frames[t][65] = 0.72;
+
+    // Legitimate re-attack at frame 84 (strong onset + clear prominence)
+    onsets[84][65] = 0.9;
+    for (let t = 84; t <= 125; t++) frames[t][65] = 0.75;
+
+    const decoded = decodeBasicPitchActivations(frames, onsets, {
+      sensitivity: 0.58,
+      minNoteMs: 70,
+      pitchRange: 'full',
+      melodiaTrick: false,
+    });
+    const d6Notes = decoded.filter((n) => n.midi === 86);
+    expect(d6Notes).toHaveLength(2);
+    expect(d6Notes[0].durationSec).toBeGreaterThan(0.6);
+
+    // Sub-octave bleed guard: weak 0.10s G4 under strong 0.82s G5 should be suppressed,
+    // while a sustained octave bass doubling should be preserved
+    const cleaned = suppressHarmonicGhosts([
+      { midi: 79, startSec: 5.0, durationSec: 0.82, velocity: 0.9, avgCentroidHz: 1100, attackSharpness: 0.7 },
+      { midi: 67, startSec: 5.0, durationSec: 0.1, velocity: 0.42, avgCentroidHz: 1100, attackSharpness: 0.5 },
+      { midi: 72, startSec: 7.0, durationSec: 0.8, velocity: 0.88, avgCentroidHz: 1100, attackSharpness: 0.7 },
+      { midi: 60, startSec: 7.0, durationSec: 0.75, velocity: 0.48, avgCentroidHz: 1100, attackSharpness: 0.7 },
+    ]);
+    expect(cleaned.map((n) => n.midi)).toEqual([79, 60, 72]);
+  });
+
+  it('classifies wide-range zero-vibrato polyphonic piano music into piano family and keeps intro aligned at Beat 0', () => {
+    const keyFm = { tonic: 5, mode: 'minor' as const };
+    const pianoNotes = [
+      { midi: 86, startSec: 1.7, durationSec: 0.8, velocity: 0.88, avgCentroidHz: 850, rolloffHz: 1350, flatness: 0.12, attackSharpness: 0.65, sustainRatio: 0.62, oddRatio: 0.56, upperHarmRatio: 0.6, vibratoCents: 4 },
+      { midi: 80, startSec: 1.71, durationSec: 0.8, velocity: 0.72, avgCentroidHz: 850, rolloffHz: 1350, flatness: 0.12, attackSharpness: 0.65, sustainRatio: 0.62, oddRatio: 0.56, upperHarmRatio: 0.6, vibratoCents: 4 },
+      { midi: 44, startSec: 2.5, durationSec: 0.8, velocity: 0.76, avgCentroidHz: 750, rolloffHz: 1200, flatness: 0.12, attackSharpness: 0.65, sustainRatio: 0.65, oddRatio: 0.56, upperHarmRatio: 0.58, vibratoCents: 4 },
+      { midi: 32, startSec: 2.5, durationSec: 0.8, velocity: 0.74, avgCentroidHz: 700, rolloffHz: 1150, flatness: 0.12, attackSharpness: 0.65, sustainRatio: 0.68, oddRatio: 0.56, upperHarmRatio: 0.55, vibratoCents: 4 },
+      { midi: 72, startSec: 2.5, durationSec: 0.8, velocity: 0.85, avgCentroidHz: 850, rolloffHz: 1350, flatness: 0.12, attackSharpness: 0.65, sustainRatio: 0.62, oddRatio: 0.56, upperHarmRatio: 0.6, vibratoCents: 4 },
+    ];
+    const prof = computeTrackTimbreProfile(pianoNotes, keyFm, 0.28);
+    const melMatch = matchTrackInstrument(prof, 'melody');
+    expect(['grand_piano', 'felt_piano', 'electric_piano']).toContain(melMatch.instrument);
+    const bassMatch = matchTrackInstrument(prof, 'bass', melMatch.instrument);
+    expect(['grand_piano', 'felt_piano']).toContain(bassMatch.instrument);
+
+    // Leading silence (1.7s) before quiet high-register dyad intro: Beat 0 should align cleanly to 0.00
+    // and DSP must not hallucinate deep bass ghosts
+    const dyadEvents = [
+      { midi: 86, startSec: 1.7, durSec: 0.75, amp: 0.28 },
+      { midi: 80, startSec: 1.7, durSec: 0.75, amp: 0.22 },
+      { midi: 86, startSec: 2.52, durSec: 0.75, amp: 0.28 },
+      { midi: 80, startSec: 2.52, durSec: 0.75, amp: 0.22 },
+      { midi: 86, startSec: 3.34, durSec: 0.75, amp: 0.28 },
+      { midi: 79, startSec: 3.34, durSec: 0.75, amp: 0.26 },
+      { midi: 86, startSec: 4.16, durSec: 0.75, amp: 0.28 },
+      { midi: 79, startSec: 4.16, durSec: 0.75, amp: 0.26 },
+    ];
+    const pcm = synthesizeTestAudio(dyadEvents, 5.2, 22050);
+    const dspRes = transcribeAudioSamples([pcm], 22050, 'quiet-dyad-intro.wav', {
+      mode: 'multitrack',
+      sensitivity: 0.58,
+      quantizeGrid: 0.25,
+      detectDrums: true,
+      maxPolyphony: 4,
+    });
+    const allNotes = dspRes.project.tracks.flatMap((t) => t.notes);
+    expect(allNotes.length).toBeGreaterThanOrEqual(6);
+    expect(Math.min(...allNotes.map((n) => n.startBeat))).toBe(0);
+    expect(dspRes.meta.audioTrimStartSec).toBeGreaterThan(1.5);
+    // Must not hallucinate phantom low bass notes (< E3 = 52) during a high-register dyad intro
+    expect(allNotes.filter((n) => n.midi < 52)).toHaveLength(0);
   });
 });

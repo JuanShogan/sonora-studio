@@ -48,7 +48,8 @@ function extractWhitenedPeaks(
   fftSize: number,
   minHz: number,
   maxHz: number,
-  maxPeaks = 48
+  maxPeaks = 48,
+  minRawMag = 0
 ): SpectralPeak[] {
   const minBin = Math.max(2, Math.floor((minHz * fftSize) / sampleRate));
   const maxBin = Math.min(mag.length - 2, Math.ceil((maxHz * fftSize) / sampleRate));
@@ -71,6 +72,7 @@ function extractWhitenedPeaks(
   const binHz = sampleRate / fftSize;
 
   for (let k = minBin; k <= maxBin; k++) {
+    if (mag[k] < minRawMag) continue;
     const c = logMag[k];
     if (c < 0.14) continue;
     const l = logMag[k - 1];
@@ -92,7 +94,7 @@ function extractWhitenedPeaks(
     peaks.push({
       freq,
       amp: prominence,
-      rawMag: mag[k],
+      rawMag: mag[k] / fftSize,
     });
   }
 
@@ -368,7 +370,7 @@ export function transcribeAudioSamples(
   const toneProfile = analyzeSourceTone(channels, sourceSampleRate);
 
   const sampleRate = 22050;
-  const samples = downmixAndResample(channels, sourceSampleRate, sampleRate, 150);
+  const samples = downmixAndResample(channels, sourceSampleRate, sampleRate, 240);
 
   onProgress?.({ stage: 'features', progress: 22, detail: '正在分析多频段起音包络、BPM 与打击乐 HPSS...' });
   const features = computeSharedAudioFeatures(samples, sampleRate);
@@ -461,9 +463,22 @@ export function transcribeAudioSamples(
       harmShort[k] = med * 0.58 + shortMags[f][k] * 0.42;
     }
 
+    // Compute FFT-size-normalized max magnitude so spectral whitening cannot inflate -30 dB rumble into phantom notes
+    let frameNormMax = 0;
+    for (let k = 2; k < longMaxBin; k++) {
+      const nm = harmLong[k] / longFft;
+      if (nm > frameNormMax) frameNormMax = nm;
+    }
+    for (let k = 2; k < shortMaxBin; k++) {
+      const nm = harmShort[k] / shortFft;
+      if (nm > frameNormMax) frameNormMax = nm;
+    }
+    const lowMinRaw = frameNormMax * longFft * 0.048;
+    const hiMinRaw = frameNormMax * shortFft * 0.048;
+
     // Low/mid peaks from 8192-pt FFT (38..1450 Hz), upper peaks from 2048-pt FFT (1450..6600 Hz)
-    const lowPeaks = extractWhitenedPeaks(harmLong, sampleRate, longFft, 38, 1450, 34);
-    const hiPeaks = extractWhitenedPeaks(harmShort, sampleRate, shortFft, 1450, 6600, 22);
+    const lowPeaks = extractWhitenedPeaks(harmLong, sampleRate, longFft, 38, 1450, 34, lowMinRaw);
+    const hiPeaks = extractWhitenedPeaks(harmShort, sampleRate, shortFft, 1450, 6600, 22, hiMinRaw);
     const merged = [...lowPeaks, ...hiPeaks];
     merged.sort((a, b) => a.freq - b.freq);
     framePeaks[f] = merged;
@@ -522,9 +537,11 @@ export function transcribeAudioSamples(
 
     const residualAmps = new Float32Array(peaks.length);
     let maxPeakAmp = 0;
+    let maxPeakRawMag = 0;
     for (let i = 0; i < peaks.length; i++) {
       residualAmps[i] = peaks[i].amp;
       if (peaks[i].amp > maxPeakAmp) maxPeakAmp = peaks[i].amp;
+      if (peaks[i].rawMag > maxPeakRawMag) maxPeakRawMag = peaks[i].rawMag;
     }
 
     if (maxPeakAmp < 0.22) {
@@ -549,6 +566,7 @@ export function transcribeAudioSamples(
         let evenEnergy = 0;
         let hitCount = 0;
         let f1Weight = 0;
+        let f1RawMag = 0;
         const matchedIdx: number[] = [];
 
         for (let h = 1; h <= MAX_HARMONICS; h++) {
@@ -561,7 +579,10 @@ export function transcribeAudioSamples(
             const contrib = m.weight * HARM_WEIGHTS[h - 1];
             score += contrib;
             hitCount++;
-            if (h === 1) f1Weight = m.weight;
+            if (h === 1) {
+              f1Weight = m.weight;
+              f1RawMag = peaks[m.idx].rawMag;
+            }
             if (h % 2 === 1) oddEnergy += contrib;
             else evenEnergy += contrib;
             matchedIdx.push(m.idx);
@@ -570,26 +591,35 @@ export function transcribeAudioSamples(
           }
         }
 
-        // Strict fundamental presence guard (allow missing fundamental ONLY for very deep bass < C3 with >= 3 strong overtones)
-        const allowMissingFund = midi < 48 && hitCount >= 3 && oddEnergy > 0.25;
-        if (f1Weight < maxPeakAmp * 0.12 && !allowMissingFund) continue;
+        const has2nd = matchedIdx.length >= 2 && matchedIdx[1] >= 0;
+        const has3rd = matchedIdx.length >= 3 && matchedIdx[2] >= 0;
+
+        // Strict fundamental presence guard: allow missing fundamental ONLY for very deep bass < A2
+        // that clearly has BOTH its 2nd and 3rd harmonics (preventing high notes from creating subharmonic bass ghosts!)
+        const allowMissingFund = midi < 45 && has2nd && has3rd && hitCount >= 3 && oddEnergy > 0.3;
+        if (f1Weight < maxPeakAmp * 0.16 && !allowMissingFund) continue;
+        if (!allowMissingFund && f1RawMag < maxPeakRawMag * 0.055) continue;
+
+        // Prevent pure subharmonic ghosts (e.g. C#4 matching only 3rd harmonic = G#5) when f0 is weak & h2 is absent
+        if (!has2nd && hitCount >= 2 && f1Weight < maxPeakAmp * 0.35 && midi < 72) {
+          score *= 0.4;
+        }
 
         // Subharmonic / octave-too-low rejection: real notes carry odd harmonics (1, 3, 5...)
-        if (evenEnergy > 0 && oddEnergy < evenEnergy * 0.42) {
-          score *= 0.32;
+        if (evenEnergy > 0 && oddEnergy < evenEnergy * 0.45) {
+          score *= 0.3;
         }
         // Extra guard if octave above (m+12) has a much stronger peak and m lacks a 3rd harmonic
-        const has3rd = matchedIdx.length >= 3 && matchedIdx[2] >= 0;
-        if (!has3rd && matchedIdx.length >= 2 && matchedIdx[1] >= 0) {
+        if (!has3rd && has2nd) {
           const h2Amp = residualAmps[matchedIdx[1]];
-          if (h2Amp > f1Weight * 2.2) {
-            score *= 0.42;
+          if (h2Amp > f1Weight * 2.0) {
+            score *= 0.38;
           }
         }
 
         // Harmonic consistency boost (genuine musical tones align multiple harmonics cleanly)
         if (hitCount >= 3) score *= 1.12;
-        else if (hitCount === 1 && midi < 72) score *= 0.72;
+        else if (hitCount === 1 && midi < 72) score *= 0.68;
 
         // Mild perceptual register prior (C2..C6)
         if (midi < 36) score *= 0.86;
@@ -605,7 +635,7 @@ export function transcribeAudioSamples(
       const voiceMinFloor =
         voice === 0
           ? Math.max(0.32, maxPeakAmp * 0.38)
-          : Math.max(0.24, maxPeakAmp * (0.42 - options.sensitivity * 0.24));
+          : Math.max(0.28, maxPeakAmp * (0.48 - options.sensitivity * 0.24));
 
       if (bestIdx < 0 || bestScore < voiceMinFloor) break;
 
@@ -623,8 +653,8 @@ export function transcribeAudioSamples(
           residualAmps[pIdx] = 0;
         } else {
           // Attenuate harmonic proportionally to both expected overtone envelope & observed peak
-          const expectedSub = f1Amp * (0.85 / Math.pow(h + 1, 0.55));
-          const adaptiveSub = Math.max(expectedSub, residualAmps[pIdx] * (h <= 2 ? 0.74 : 0.62));
+          const expectedSub = f1Amp * (0.9 / Math.pow(h + 1, 0.52));
+          const adaptiveSub = Math.max(expectedSub, residualAmps[pIdx] * (h <= 2 ? 0.84 : 0.72));
           residualAmps[pIdx] = Math.max(0, residualAmps[pIdx] - adaptiveSub);
         }
       }

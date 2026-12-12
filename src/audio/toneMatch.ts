@@ -723,11 +723,13 @@ export function scheduleLoudnessAutomation(
   const step = opts.stepSec ?? 0.2;
   const totalBeats = Math.max(1, opts.totalBeats || 1);
   const totalSec = Math.max(0.1, (totalBeats - opts.startBeat) * opts.secPerBeat);
+  const hopSec = settings.loudnessHopSec > 0 ? settings.loudnessHopSec : 0.25;
+  const offsetSec = Math.max(0, settings.sourceOffsetSec ?? 0);
 
   for (let t = 0; t <= totalSec; t += step) {
     const beat = opts.startBeat + t / opts.secPerBeat;
-    const progress = clamp(beat / totalBeats, 0, 1);
-    const idx = clamp(Math.floor(progress * (curve.length - 1)), 0, curve.length - 1);
+    const realSec = offsetSec + beat * opts.secPerBeat;
+    const idx = clamp(Math.floor(realSec / hopSec), 0, curve.length - 1);
     const gain = dbToAmp(curve[idx] * depth);
     try {
       param.linearRampToValueAtTime(gain, opts.startTime + t);
@@ -1018,8 +1020,8 @@ export function noteLabel(midi: number): string {
 export function applySourceDynamics(
   tracks: Track[],
   profile: SourceToneProfile,
-  _bpm: number,
-  _trimStartSec: number,
+  bpm: number,
+  trimStartSec: number,
   blend = 0.55
 ): Track[] {
   const curve = profile.loudnessCurveDb;
@@ -1038,12 +1040,15 @@ export function applySourceDynamics(
   const p10 = sorted[Math.floor(sorted.length * 0.1)];
   const p90 = sorted[Math.floor(sorted.length * 0.9)];
   const span = Math.max(4, p90 - p10);
+  const secPerBeat = 60 / Math.max(30, bpm || 110);
+  const hopSec = profile.loudnessHopSec > 0 ? profile.loudnessHopSec : 0.25;
+  const offsetSec = Math.max(0, trimStartSec || 0);
 
   return tracks.map((track) => {
     if (track.kind === 'audio' || track.notes.length === 0) return track;
     const notes = track.notes.map((note) => {
-      const progress = clamp(note.startBeat / totalBeats, 0, 1);
-      const idx = clamp(Math.floor(progress * (curve.length - 1)), 0, curve.length - 1);
+      const realSec = offsetSec + note.startBeat * secPerBeat;
+      const idx = clamp(Math.floor(realSec / hopSec), 0, curve.length - 1);
       const norm = clamp((curve[idx] - p10) / span, 0, 1);
       // 目标力度：最轻 0.34，最响 1.0
       const target = 0.34 + norm * 0.66;

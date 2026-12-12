@@ -370,13 +370,13 @@ export function computeSharedAudioFeatures(
       frameCentroids[pIdx] = centDen > 1e-6 ? centNum / centDen : 1000;
       frameRms[pIdx] = Math.sqrt(energySqSum / Math.max(1, maxBin));
 
-      // 85% spectral energy roll-off
-      let cumE = 0;
-      const targetE = energySqSum * 0.85;
+      // 85% spectral magnitude roll-off (consistent with linear-magnitude spectral centroid)
+      let cumMag = 0;
+      const targetMag = centDen * 0.85;
       let rollHz = 2200;
       for (let k = 2; k < maxBin; k++) {
-        cumE += mag[k] * mag[k];
-        if (cumE >= targetE) {
+        cumMag += mag[k];
+        if (cumMag >= targetMag) {
           rollHz = k * binHz;
           break;
         }
@@ -546,33 +546,47 @@ export function annotateNoteTimbre(
   } = features;
   if (frameCentroids.length === 0) return notes;
 
-  let meanOnset = 0;
-  for (let i = 0; i < onsetEnv.length; i++) meanOnset += onsetEnv[i];
-  meanOnset = Math.max(1e-5, meanOnset / Math.max(1, onsetEnv.length));
+  // Local onset prefix sum so quiet intros aren't crushed against loud choruses
+  const onsetN = onsetEnv.length;
+  const onsetPrefix = new Float64Array(onsetN + 1);
+  for (let i = 0; i < onsetN; i++) onsetPrefix[i + 1] = onsetPrefix[i] + onsetEnv[i];
+  const localOnsetHalf = Math.max(8, Math.round(0.55 / Math.max(1e-4, onsetHopSec)));
   const maxBin = magFrames[0]?.length ?? 0;
 
   return notes.map((n) => {
     const f0 = Math.max(0, Math.min(frameCentroids.length - 1, Math.floor(n.startSec / centroidHopSec)));
     const fEnd = Math.max(
       f0,
-      Math.min(frameCentroids.length - 1, Math.ceil((n.startSec + Math.min(0.85, n.durationSec)) / centroidHopSec))
+      Math.min(frameCentroids.length - 1, Math.ceil((n.startSec + Math.min(1.0, n.durationSec)) / centroidHopSec))
     );
 
     let cSum = 0;
     let rSum = 0;
     let flSum = 0;
     let cCnt = 0;
-    let earlyRmsPeak = 1e-5;
-    let tailRmsSum = 0;
+    let earlyHarmPeak = 1e-5;
+    let tailHarmSum = 0;
     let tailCnt = 0;
-    const midSplit = f0 + Math.max(1, Math.floor((fEnd - f0) * 0.45));
+    const midSplit = f0 + Math.max(2, Math.floor((fEnd - f0) * 0.58));
 
-    // Harmonic odd/even and upper-overtone ratios sampled at exact harmonic bins k*freq
+    // Harmonic odd/even, upper-overtone ratios, and pitch-isolated decay sampled at exact harmonic bins k*freq
     const baseHz = midiToFreq(n.midi);
     let oddSum = 0;
     let evenSum = 0;
     let h1Sum = 0;
     let upperSum = 0;
+
+    const noteHarmAt = (fIdx: number): number => {
+      const mag = magFrames[fIdx];
+      if (!mag || maxBin <= 8) return frameRms[fIdx] ?? 0;
+      let eSum = 0;
+      for (let h = 1; h <= 4; h++) {
+        const b = Math.round((baseHz * h * percFftSize) / sampleRate);
+        if (b < 1 || b >= maxBin - 1) break;
+        eSum += Math.max(mag[b - 1], mag[b], mag[b + 1]);
+      }
+      return eSum;
+    };
 
     for (let f = f0; f <= fEnd; f++) {
       cSum += frameCentroids[f];
@@ -580,10 +594,10 @@ export function annotateNoteTimbre(
       flSum += frameFlatness[f] ?? 0.08;
       cCnt++;
 
-      const rms = frameRms[f] ?? 0;
-      if (f <= f0 + 3 && rms > earlyRmsPeak) earlyRmsPeak = rms;
+      const harmE = noteHarmAt(f);
+      if (f <= f0 + 3 && harmE > earlyHarmPeak) earlyHarmPeak = harmE;
       if (f >= midSplit) {
-        tailRmsSum += rms;
+        tailHarmSum += harmE;
         tailCnt++;
       }
 
@@ -601,15 +615,22 @@ export function annotateNoteTimbre(
       }
     }
 
-    const oIdx = Math.max(0, Math.min(onsetEnv.length - 1, Math.round(n.startSec / onsetHopSec)));
+    const oIdx = Math.max(0, Math.min(onsetN - 1, Math.round(n.startSec / onsetHopSec)));
     const localPeakOnset = Math.max(
       onsetEnv[Math.max(0, oIdx - 1)] ?? 0,
       onsetEnv[oIdx] ?? 0,
-      onsetEnv[Math.min(onsetEnv.length - 1, oIdx + 1)] ?? 0
+      onsetEnv[Math.min(onsetN - 1, oIdx + 1)] ?? 0
     );
-    const attackSharpness = Math.max(0.14, Math.min(1, localPeakOnset / (meanOnset * 3.6)));
-    const tailAvg = tailCnt > 0 ? tailRmsSum / tailCnt : earlyRmsPeak * 0.45;
-    const sustainRatio = Math.max(0.1, Math.min(1, tailAvg / Math.max(1e-5, earlyRmsPeak)));
+    const oa = Math.max(0, oIdx - localOnsetHalf);
+    const ob = Math.min(onsetN, oIdx + localOnsetHalf + 1);
+    const localMeanOnset = Math.max(1e-5, (onsetPrefix[ob] - onsetPrefix[oa]) / Math.max(1, ob - oa));
+    const attackSharpness = Math.max(0.16, Math.min(1, localPeakOnset / (localMeanOnset * 2.8)));
+
+    // Only measure decay ratio on notes long enough to reveal decay; blend with pitch-specific decay
+    const tailAvg = tailCnt > 0 ? tailHarmSum / tailCnt : earlyHarmPeak * 0.48;
+    const rawSustain = tailAvg / Math.max(1e-5, earlyHarmPeak);
+    const durScale = n.durationSec < 0.35 ? 0.55 : 1.0;
+    const sustainRatio = Math.max(0.1, Math.min(1, rawSustain * durScale + 0.45 * (1 - durScale)));
     const oddRatio = oddSum + evenSum > 1e-5 ? oddSum / (oddSum + evenSum) : 0.52;
     const upperHarmRatio = h1Sum + upperSum > 1e-5 ? upperSum / (h1Sum + upperSum) : 0.5;
 
@@ -648,13 +669,22 @@ export function suppressHarmonicGhosts(notes: RawDetectedNote[]): RawDetectedNot
       if (Math.abs(base.startSec - cand.startSec) > 0.048) continue;
 
       const diff = cand.midi - base.midi;
-      if (!ghostIntervals.includes(diff)) continue;
-
-      const baseEnd = base.startSec + base.durationSec;
-      const velRatioLimit = diff === 12 ? 0.44 : diff === 19 ? 0.56 : 0.62;
-      if (cand.velocity < base.velocity * velRatioLimit && candEnd <= baseEnd + 0.08) {
-        keep[i] = 0;
-        break;
+      if (ghostIntervals.includes(diff)) {
+        const baseEnd = base.startSec + base.durationSec;
+        const velRatioLimit = diff === 12 ? 0.44 : diff === 19 ? 0.56 : 0.62;
+        if (cand.velocity < base.velocity * velRatioLimit && candEnd <= baseEnd + 0.08) {
+          keep[i] = 0;
+          break;
+        }
+      } else if (diff === -12) {
+        // Also suppress weak, ultra-short sub-octave CNN bleed directly underneath a much stronger upper note
+        if (
+          cand.velocity < base.velocity * 0.56 &&
+          cand.durationSec < Math.min(0.18, base.durationSec * 0.35)
+        ) {
+          keep[i] = 0;
+          break;
+        }
       }
     }
   }
@@ -758,7 +788,67 @@ export function extractDrumsFromFeatures(
   const kicks = extractBandHits(kickEnv, 36, 2.55, 2.9, 0.13);
   const snares = extractBandHits(snareEnv, 38, 2.75, 3.0, 0.14);
   const hats = extractBandHits(hihatEnv, 42, 2.45, 2.7, 0.1);
-  return [...kicks, ...snares, ...hats];
+  const allHits = [...kicks, ...snares, ...hats];
+
+  // Guard against false-positive drum tracks on solo tonal instruments (e.g., solo piano hammer transients)
+  // that have negligible high-frequency cymbal/hi-hat energy and very low sparse hit density
+  const hitsPerSec = allHits.length / Math.max(1, features.durationSeconds);
+  if (features.highHatRatio < 0.025 && percussiveRatio < 0.36 && hitsPerSec < 0.85) {
+    return [];
+  }
+  return allHits;
+}
+
+/**
+ * Refines integer BPM within ±3 BPM around the onset-autocorrelation estimate by minimizing
+ * 1/4-beat grid phase residual of strong detected note onsets (with extra weight on the opening).
+ */
+export function refineBpmFromNotes(
+  notes: RawDetectedNote[],
+  baseBpm: number
+): number {
+  if (notes.length < 16) return baseBpm;
+  // Cluster simultaneous chord notes (within 32ms) into distinct rhythmic attack times
+  const sorted = [...notes].sort((a, b) => a.startSec - b.startSec);
+  const attacks: { sec: number; weight: number }[] = [];
+  for (const n of sorted) {
+    const last = attacks[attacks.length - 1];
+    if (last && n.startSec - last.sec <= 0.032) {
+      last.weight = Math.max(last.weight, n.velocity);
+    } else {
+      attacks.push({ sec: n.startSec, weight: n.velocity });
+    }
+  }
+  if (attacks.length < 12) return baseBpm;
+
+  const origin = attacks[0].sec;
+  const lo = Math.max(55, baseBpm - 3);
+  const hi = Math.min(195, baseBpm + 3);
+  let bestBpm = baseBpm;
+  let bestCost = Infinity;
+
+  for (let cand = lo; cand <= hi; cand++) {
+    const secPerBeat = 60 / cand;
+    let cost = 0;
+    let wSum = 0;
+    for (const a of attacks) {
+      const beats = (a.sec - origin) / secPerBeat;
+      const distQuarter = Math.abs(beats * 4 - Math.round(beats * 4)) / 4; // 0..0.125 beats
+      // Slight preference for tight alignment in the first 45s (intro/verse) where drift is most audible
+      const earlyBoost = a.sec - origin < 45 ? 1.35 : 1.0;
+      const w = a.weight * earlyBoost;
+      cost += distQuarter * w;
+      wSum += w;
+    }
+    const avgCost = cost / Math.max(1e-6, wSum);
+    // Tiny tie-breaker favoring baseBpm when differences are negligible
+    const penalized = avgCost + Math.abs(cand - baseBpm) * 0.0015;
+    if (penalized < bestCost) {
+      bestCost = penalized;
+      bestBpm = cand;
+    }
+  }
+  return bestBpm;
 }
 
 export function quantizeNotesToBeats(
@@ -769,10 +859,34 @@ export function quantizeNotesToBeats(
   maxPolyphony = 4
 ): NoteEvent[] {
   const secPerBeat = 60 / bpm;
+  const sortedRaw = [...rawNotes].sort((a, b) => a.startSec - b.startSec || b.midi - a.midi);
+
+  // Micro-cluster simultaneous chord notes (<= 28ms apart) so chord tones never split across grid boundaries
+  const alignedStarts = new Float64Array(sortedRaw.length);
+  if (grid > 0 && sortedRaw.length > 0) {
+    let i = 0;
+    while (i < sortedRaw.length) {
+      let j = i + 1;
+      let wTime = sortedRaw[i].startSec * sortedRaw[i].velocity;
+      let wTotal = sortedRaw[i].velocity;
+      while (j < sortedRaw.length && sortedRaw[j].startSec - sortedRaw[i].startSec <= 0.028) {
+        wTime += sortedRaw[j].startSec * sortedRaw[j].velocity;
+        wTotal += sortedRaw[j].velocity;
+        j++;
+      }
+      const anchor = wTotal > 0 ? wTime / wTotal : sortedRaw[i].startSec;
+      for (let k = i; k < j; k++) alignedStarts[k] = anchor;
+      i = j;
+    }
+  } else {
+    for (let i = 0; i < sortedRaw.length; i++) alignedStarts[i] = sortedRaw[i].startSec;
+  }
+
   const out: NoteEvent[] = [];
 
-  for (const r of rawNotes) {
-    let startBeat = Math.max(0, (r.startSec - originSec) / secPerBeat);
+  for (let idx = 0; idx < sortedRaw.length; idx++) {
+    const r = sortedRaw[idx];
+    let startBeat = Math.max(0, (alignedStarts[idx] - originSec) / secPerBeat);
     let durBeats = Math.max(0.125, r.durationSec / secPerBeat);
 
     if (grid > 0) {
@@ -903,17 +1017,61 @@ export function buildTranscribedProject(
     (a, b) => a.startSec - b.startSec || b.midi - a.midi
   );
 
-  const detectedBpm = Math.max(45, Math.min(220, Math.round(options.bpmOverride ?? features.tempoEst.bpm)));
+  const baseBpm = Math.max(45, Math.min(220, Math.round(options.bpmOverride ?? features.tempoEst.bpm)));
+  const detectedBpm = options.bpmOverride
+    ? baseBpm
+    : refineBpmFromNotes(cleanedNotes, baseBpm);
 
-  // Compute exact trim-start origin so Beat 0 aligns cleanly with first musical content AND original audio track syncs!
+  // Anchor Beat 0 tightly to the first real musical note (trimming leading silence cleanly)
+  // so Beat 0 lands on .00 (not .25), barlines align cleanly, and A/B audio starts on the first note!
   const earliestNoteSec = cleanedNotes.length > 0 ? cleanedNotes[0].startSec : 0;
-  const quantizeOriginSec =
-    cleanedNotes.length > 0 ? Math.max(0, Math.min(features.tempoEst.phaseSec, earliestNoteSec)) : 0;
+  let quantizeOriginSec = 0;
+  if (cleanedNotes.length > 0) {
+    const beatSec = 60 / detectedBpm;
+    const maxPhaseSlack = options.quantizeGrid > 0
+      ? Math.min(0.035, beatSec * options.quantizeGrid * 0.35)
+      : Math.min(0.035, beatSec * 0.08);
+    let alignedPhase = features.tempoEst.phaseSec;
+    while (alignedPhase + beatSec <= earliestNoteSec + 0.015) {
+      alignedPhase += beatSec;
+    }
+    quantizeOriginSec =
+      alignedPhase >= 0 &&
+      alignedPhase <= earliestNoteSec &&
+      earliestNoteSec - alignedPhase <= maxPhaseSlack
+        ? alignedPhase
+        : Math.max(0, earliestNoteSec);
+  }
 
   const detectedKey = estimateKeyFromNotes(cleanedNotes);
 
   // Ensure every note has full 8-dimensional acoustic timbre measurements from the audio STFT
-  const enrichedNotes = annotateNoteTimbre(cleanedNotes, features);
+  let enrichedNotes = annotateNoteTimbre(cleanedNotes, features);
+
+  // Micro-cluster simultaneous chord onsets (<= 28ms) BEFORE voice separation so notes struck
+  // together across Melody / Harmony / Bass tracks always quantize to the exact same beat slot
+  if (options.quantizeGrid > 0 && enrichedNotes.length > 1) {
+    const clustered: RawDetectedNote[] = enrichedNotes.map((n) => ({ ...n }));
+    let ci = 0;
+    while (ci < clustered.length) {
+      let cj = ci + 1;
+      let wTime = clustered[ci].startSec * clustered[ci].velocity;
+      let wTotal = clustered[ci].velocity;
+      while (cj < clustered.length && clustered[cj].startSec - clustered[ci].startSec <= 0.028) {
+        wTime += clustered[cj].startSec * clustered[cj].velocity;
+        wTotal += clustered[cj].velocity;
+        cj++;
+      }
+      if (cj - ci > 1 && wTotal > 0) {
+        const anchor = wTime / wTotal;
+        for (let ck = ci; ck < cj; ck++) {
+          clustered[ck].startSec = anchor;
+        }
+      }
+      ci = cj;
+    }
+    enrichedNotes = clustered;
+  }
   const fullProfile = computeTrackTimbreProfile(enrichedNotes, detectedKey, features.percussiveRatio);
 
   const tracks: Track[] = [];

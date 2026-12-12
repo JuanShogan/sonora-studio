@@ -162,13 +162,15 @@ class SonoraAudioEngine {
     const rms = Math.sqrt(sum / this.agcBuf.length);
     if (rms < 1e-4) return;
 
-    // 目标 = 原曲平均 RMS + 当前进度的响度起伏
+    // 目标 = 原曲平均 RMS + 当前进度的响度起伏（按真实音频秒数对齐，跳过开头静音）
     const curve = settings.loudnessCurveDb;
     let envelopeDb = 0;
     if (curve.length > 1) {
-      const totalBeats = Math.max(1, getScoreTotalBeats(this.project?.tracks ?? [], this.project?.timeSignature.numerator ?? 4));
-      const progress = Math.max(0, Math.min(1, this.currentBeat / totalBeats));
-      const idx = Math.min(curve.length - 1, Math.floor(progress * (curve.length - 1)));
+      const activeProj = this.previewMasteringOverride ?? this.project;
+      const secPerBeat = 60 / Math.max(30, activeProj?.bpm ?? 110);
+      const hopSec = settings.loudnessHopSec > 0 ? settings.loudnessHopSec : 0.25;
+      const realSec = Math.max(0, settings.sourceOffsetSec ?? 0) + this.currentBeat * secPerBeat;
+      const idx = Math.max(0, Math.min(curve.length - 1, Math.floor(realSec / hopSec)));
       envelopeDb = curve[idx] * (settings.loudnessDepth ?? 0);
     }
     const targetRms = Math.pow(10, (profile.rmsDb + envelopeDb) / 20);
@@ -493,7 +495,7 @@ class SonoraAudioEngine {
       source.buffer = buffer;
 
       const gain = ctx.createGain();
-      gain.gain.value = Math.max(0, track.volume) * Math.max(0, track.audio.gain ?? 1);
+      gain.gain.value = Math.max(0, track.volume) * Math.max(0, track.audio.gain ?? 1) * this.masterVolume;
 
       let tail: AudioNode = gain;
       if (typeof ctx.createStereoPanner === 'function') {
@@ -503,7 +505,8 @@ class SonoraAudioEngine {
         tail = panner;
       }
       source.connect(gain);
-      tail.connect(this.masterGain);
+      // 原声轨直连主压缩器，绕过合成器音色匹配母带链，避免对原曲二次 EQ 与响度抽吸
+      tail.connect(this.compressor ?? this.masterGain);
 
       const when = Math.max(ctx.currentTime, this.anchorCtxTime + win.whenOffsetSec);
       try {
@@ -742,9 +745,10 @@ class SonoraAudioEngine {
       const src = ctx.createBufferSource();
       src.buffer = originalBuffer;
       const g = ctx.createGain();
-      g.gain.value = playScore ? 0.45 : 0.9;
+      g.gain.value = (playScore ? 0.45 : 0.9) * this.masterVolume;
       src.connect(g);
-      g.connect(this.masterGain);
+      // 试听原声时绕过合成器校准母带链，保持原音频真实听感用于 A/B 对比
+      g.connect(this.compressor ?? this.masterGain);
       const safeTrim = Math.max(0, Math.min(originalBuffer.duration - 0.05, trimStartSec));
       const playDur = Math.min(maxSeconds, Math.max(0.1, originalBuffer.duration - safeTrim));
       src.start(now, safeTrim, playDur);

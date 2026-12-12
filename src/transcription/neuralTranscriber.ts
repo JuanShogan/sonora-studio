@@ -42,6 +42,16 @@ export function modelFrameToSeconds(frame: number): number {
   );
 }
 
+/** Inverse of modelFrameToSeconds for accurate frame indexing on long tracks. */
+export function secondsToModelFrame(sec: number, maxFrame: number): number {
+  if (sec <= 0 || maxFrame <= 0) return 0;
+  const approxFps = BP_SAMPLE_RATE / BP_FFT_HOP - (BP_WINDOW_OFFSET * (BP_SAMPLE_RATE / BP_FFT_HOP)) / BP_ANNOT_N_FRAMES;
+  let f = Math.max(0, Math.min(maxFrame, Math.round(sec * approxFps)));
+  while (f < maxFrame && modelFrameToSeconds(f + 1) <= sec) f++;
+  while (f > 0 && modelFrameToSeconds(f) > sec) f--;
+  return f;
+}
+
 /**
  * Clean, zero-mutation, NaN-safe TypeScript decoder for Spotify Basic Pitch
  * (frames, onsets) posterior activation matrices into RawDetectedNote events.
@@ -55,21 +65,51 @@ export function decodeBasicPitchActivations(
     pitchRange?: TranscriptionPitchRange;
     melodiaTrick?: boolean;
     energyTolerance?: number;
+    /** Optional acoustic onset envelope (11.6ms hop) to reject sustain-tail false re-triggers */
+    onsetEnv?: Float32Array;
+    onsetHopSec?: number;
   }
 ): RawDetectedNote[] {
   const nFrames = Math.min(framesIn.length, onsetsIn.length);
   if (nFrames < 3) return [];
 
   const sens = Math.max(0.15, Math.min(0.95, options.sensitivity));
-  // Calibrated around Spotify's ICASSP defaults (onset=0.50, frame=0.30 at sens=0.52)
-  const onsetThresh = Math.max(0.18, Math.min(0.76, 0.78 - sens * 0.56));
-  const frameThresh = Math.max(0.11, Math.min(0.56, 0.52 - sens * 0.42));
+  // Calibrated around Spotify's ICASSP defaults (onset≈0.50, frame≈0.30 at default sens=0.58)
+  const onsetThresh = Math.max(0.22, Math.min(0.78, 0.82 - sens * 0.54));
+  const frameThresh = Math.max(0.12, Math.min(0.56, 0.55 - sens * 0.42));
   const minNoteFrames = Math.max(
     2,
     Math.round(((options.minNoteMs || 70) / 1000) * BP_ANNOTATIONS_FPS)
   );
   const energyTolerance = options.energyTolerance ?? 9;
   const melodiaTrick = options.melodiaTrick ?? true;
+
+  // Precompute locally normalized acoustic onset strength when audio onset envelope is provided
+  let normAcOnset: Float32Array | null = null;
+  const acHopSec = options.onsetHopSec ?? BP_FFT_HOP / BP_SAMPLE_RATE;
+  if (options.onsetEnv && options.onsetEnv.length > 8) {
+    const env = options.onsetEnv;
+    const n = env.length;
+    const prefix = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) prefix[i + 1] = prefix[i] + env[i];
+    const half = Math.max(8, Math.round(0.45 / acHopSec));
+    normAcOnset = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(0, i - half);
+      const b = Math.min(n, i + half + 1);
+      const locMean = (prefix[b] - prefix[a]) / (b - a);
+      normAcOnset[i] = locMean > 1e-6 ? env[i] / locMean : 0;
+    }
+  }
+  const acStrengthAtSec = (sec: number): number => {
+    if (!normAcOnset) return 2.0;
+    const idx = Math.max(0, Math.min(normAcOnset.length - 1, Math.round(sec / acHopSec)));
+    let mx = 0;
+    for (let k = Math.max(0, idx - 2); k <= Math.min(normAcOnset.length - 1, idx + 2); k++) {
+      if (normAcOnset[k] > mx) mx = normAcOnset[k];
+    }
+    return mx;
+  };
 
   const [minMidi, maxMidi] = PITCH_RANGE_BOUNDS[options.pitchRange ?? 'full'];
   const minBin = Math.max(0, Math.floor(minMidi - BP_MIDI_OFFSET));
@@ -129,17 +169,68 @@ export function decodeBasicPitchActivations(
     inferredOnsets[t] = row;
   }
 
-  // Local maxima in time on inferredOnsets exceeding onsetThresh
+  // Local maxima in time on inferredOnsets exceeding onsetThresh,
+  // with ±2-frame peak radius, per-pitch refractory NMS, and sustain-tail ripple rejection
   const onsetPeaks: { t: number; b: number }[] = [];
+  const peakRadius = 2;
+  const refractoryFrames = Math.max(5, Math.round(0.072 * BP_ANNOTATIONS_FPS)); // ~72ms
+
   for (let b = minBin; b <= maxBin; b++) {
+    const pitchPeaks: { t: number; b: number; v: number }[] = [];
     for (let t = 0; t < nFrames; t++) {
       const v = inferredOnsets[t][b];
       if (v <= onsetThresh) continue;
-      const prev = t > 0 ? inferredOnsets[t - 1][b] : -1;
-      const next = t < nFrames - 1 ? inferredOnsets[t + 1][b] : -1;
-      if (v > prev && v > next) {
-        onsetPeaks.push({ t, b });
+
+      let isMax = true;
+      for (let d = 1; d <= peakRadius; d++) {
+        if (t - d >= 0 && inferredOnsets[t - d][b] >= v) {
+          isMax = false;
+          break;
+        }
+        if (t + d < nFrames && inferredOnsets[t + d][b] > v) {
+          isMax = false;
+          break;
+        }
       }
+      if (!isMax) continue;
+
+      // Reject CNN onset ripples riding on an already-sustaining note tail (piano pedal / reverb)
+      const fPrev1 = t >= 1 ? frames[t - 1][b] : 0;
+      const fPrev2 = t >= 2 ? frames[t - 2][b] : 0;
+      const fPrev3 = t >= 3 ? frames[t - 3][b] : 0;
+      const alreadySustaining =
+        fPrev1 >= frameThresh * 1.15 &&
+        fPrev2 >= frameThresh * 1.15 &&
+        fPrev3 >= frameThresh * 1.15;
+
+      if (alreadySustaining) {
+        let minBack = v;
+        for (let k = Math.max(0, t - 6); k < t; k++) {
+          if (inferredOnsets[k][b] < minBack) minBack = inferredOnsets[k][b];
+        }
+        const prom = v - minBack;
+        const acStr = acStrengthAtSec(modelFrameToSeconds(t));
+        const strongNeuralReattack = v >= Math.min(0.82, onsetThresh + 0.14) && prom >= 0.2;
+        const acousticBackedReattack =
+          normAcOnset !== null
+            ? v >= onsetThresh + 0.04 && prom >= 0.16 && acStr >= 1.4
+            : v >= onsetThresh + 0.06 && prom >= 0.22;
+        if (!strongNeuralReattack && !acousticBackedReattack) {
+          continue;
+        }
+      }
+
+      const prevPeak = pitchPeaks[pitchPeaks.length - 1];
+      if (prevPeak && t - prevPeak.t < refractoryFrames) {
+        if (v > prevPeak.v) {
+          pitchPeaks[pitchPeaks.length - 1] = { t, b, v };
+        }
+      } else {
+        pitchPeaks.push({ t, b, v });
+      }
+    }
+    for (const p of pitchPeaks) {
+      onsetPeaks.push({ t: p.t, b: p.b });
     }
   }
   // Process in reverse chronological order (matching Basic Pitch's greedy energy consumption)
@@ -187,7 +278,9 @@ export function decodeBasicPitchActivations(
 
   // Melodia trick: recover sustained notes with soft/legato onsets (strings, vocals, pads)
   if (melodiaTrick) {
-    const maxExtraIterations = 450;
+    // Scale iteration budget with song length so dense choruses don't starve quiet intros
+    const maxExtraIterations = Math.min(1200, Math.max(450, Math.round(nFrames / 18)));
+    const minLegatoFrames = Math.max(minNoteFrames, Math.round(0.115 * BP_ANNOTATIONS_FPS));
     for (let iter = 0; iter < maxExtraIterations; iter++) {
       let peakVal = 0;
       let peakT = -1;
@@ -202,7 +295,7 @@ export function decodeBasicPitchActivations(
           }
         }
       }
-      if (peakVal <= frameThresh || peakT < 0 || peakB < 0) break;
+      if (peakVal <= frameThresh * 1.06 || peakT < 0 || peakB < 0) break;
 
       remaining[peakT][peakB] = 0;
 
@@ -232,12 +325,12 @@ export function decodeBasicPitchActivations(
       }
       const iStart = Math.max(0, Math.min(peakT, i + 1 + k));
 
-      if (iEnd - iStart < minNoteFrames) continue;
+      if (iEnd - iStart < minLegatoFrames) continue;
 
       let ampSum = 0;
       for (let j = iStart; j < iEnd; j++) ampSum += frames[j][peakB];
       const avgAmp = ampSum / Math.max(1, iEnd - iStart);
-      if (avgAmp < frameThresh * 0.92) continue;
+      if (avgAmp < frameThresh * 1.02) continue;
 
       const startSec = modelFrameToSeconds(iStart);
       const endSec = modelFrameToSeconds(iEnd);
@@ -276,6 +369,8 @@ export function decodeNeuralCache(
     pitchRange: options.pitchRange,
     melodiaTrick: true,
     energyTolerance: 9,
+    onsetEnv: cache.features.onsetEnv,
+    onsetHopSec: cache.features.onsetHopSec,
   });
 
   // Measure per-note vibrato/pitch-bend depth from Basic Pitch's compact neural contour map!
@@ -283,11 +378,9 @@ export function decodeNeuralCache(
     ? decoded.map((n) => {
         const b = n.midi - BP_MIDI_OFFSET;
         if (b < 0 || b >= BP_NUM_PITCHES) return n;
-        const f0 = Math.max(0, Math.floor(n.startSec * BP_ANNOTATIONS_FPS));
-        const f1 = Math.min(
-          cache.contourCents!.length - 1,
-          Math.ceil((n.startSec + n.durationSec) * BP_ANNOTATIONS_FPS)
-        );
+        const maxFrame = cache.contourCents!.length - 1;
+        const f0 = secondsToModelFrame(n.startSec, maxFrame);
+        const f1 = secondsToModelFrame(n.startSec + n.durationSec, maxFrame);
         if (f1 - f0 < 4) return n;
         let sum = 0;
         let sumSq = 0;
@@ -356,7 +449,7 @@ async function loadBasicPitchModel(): Promise<BasicPitchLike> {
  */
 async function resampleAudioBufferTo22kMono(
   audioBuffer: AudioBuffer,
-  maxDurationSec = 150
+  maxDurationSec = 240
 ): Promise<Float32Array> {
   const targetSec = Math.min(audioBuffer.duration, maxDurationSec);
   const targetLength = Math.max(1, Math.floor(targetSec * BP_SAMPLE_RATE));
@@ -395,7 +488,7 @@ export async function transcribeWithNeuralModel(
   onProgress?: (p: TranscriptionProgress) => void
 ): Promise<{ result: TranscriptionResult; cache: NeuralInferenceCache }> {
   onProgress?.({ stage: 'resample', progress: 8, detail: '正在高质量重采样至 22.05 kHz 单声道...' });
-  const mono22k = await resampleAudioBufferTo22kMono(audioBuffer, 150);
+  const mono22k = await resampleAudioBufferTo22kMono(audioBuffer, 240);
 
   onProgress?.({ stage: 'features', progress: 18, detail: '正在分析节拍 BPM、频谱与打击乐能量...' });
   const features = computeSharedAudioFeatures(mono22k, BP_SAMPLE_RATE);
