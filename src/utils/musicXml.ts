@@ -1,3 +1,4 @@
+import { INSTRUMENT_MAP } from '../data/instruments';
 import { NoteEvent, ScoreProject, TimeSignature, Track } from '../types/music';
 import { beatsPerMeasure, getKeyInfo } from './musicTheory';
 
@@ -32,7 +33,7 @@ export interface BarNote {
 const STEPS = ['C', 'C', 'D', 'D', 'E', 'F', 'F', 'G', 'G', 'A', 'A', 'B'];
 const ALTERS = [0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0];
 
-const PERCUSSION_INSTRUMENTS = new Set(['drum_kit', 'tanggu']);
+const isPercussionTrack = (track: Track): boolean => Boolean(INSTRUMENT_MAP[track.instrument]?.isPercussion);
 
 export function escapeXml(value: string): string {
   return String(value)
@@ -148,11 +149,11 @@ function restToXml(beats: number, divisions: number): string {
 }
 
 function clefXml(track: Track): string {
-  if (PERCUSSION_INSTRUMENTS.has(track.instrument)) {
+  const inst = INSTRUMENT_MAP[track.instrument];
+  if (inst?.isPercussion) {
     return '<clef><sign>percussion</sign><line>2</line></clef>';
   }
-  const bassInstruments = new Set(['electric_bass', 'cello']);
-  if (bassInstruments.has(track.instrument)) {
+  if (inst?.defaultClef === 'bass') {
     return '<clef><sign>F</sign><line>4</line></clef>';
   }
   return '<clef><sign>G</sign><line>2</line></clef>';
@@ -194,7 +195,7 @@ export function exportScoreToMusicXml(
   );
 
   const tracks = project.tracks.filter(
-    (t) => options.includePercussion || !PERCUSSION_INSTRUMENTS.has(t.instrument)
+    (t) => options.includePercussion || !isPercussionTrack(t)
   );
   const totalNotes = Math.max(
     bars.length > 0 ? Math.max(...bars.map((b) => b.startBeat + b.durationBeats)) : 0,

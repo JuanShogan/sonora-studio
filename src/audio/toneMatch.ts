@@ -425,7 +425,7 @@ export function buildMasteringFromProfile(
   // 输出增益：实测路径会按真实渲染峰值覆盖这里；参考路径先保持中性
   const outputGainDb = 0;
 
-  return {
+  const base: MasteringSettings = {
     eqBands,
     lowCutHz,
     width,
@@ -436,6 +436,7 @@ export function buildMasteringFromProfile(
     limiterCeilingDb: -1.5,
     source: 'reference',
   };
+  return base;
 }
 
 /**
@@ -749,43 +750,140 @@ export function extractLtasBands(channels: Float32Array[], sampleRate: number): 
   return profile.bands.map((b) => b.db);
 }
 
-interface MontageSegment {
+export interface MontageSegment {
   startBeat: number;
   endBeat: number;
 }
 
-/** 从工程里挑出最响的若干段，作为校准用的"蒙太奇"（副歌才是音色印象的主体） */
-function pickMontageSegments(project: ScoreProject, seconds: number, loudness?: number[]): MontageSegment[] {
+/**
+ * 从工程里挑出多段高能量且有音符的区间作为校准"蒙太奇"：
+ * 1. 自动跳过静音/空轨区间（noteEnergy <= 0 不入选）；
+ * 2. 结合音符密度与真实时间对齐的原曲响度曲线加权，按活跃区间均匀分桶，确保覆盖前/中/副歌多段落。
+ */
+export function pickMontageSegments(
+  project: ScoreProject,
+  seconds: number,
+  loudness?: number[],
+  loudnessHopSec = 0.25,
+  sourceOffsetSec = 0
+): MontageSegment[] {
   const secPerBeat = 60 / Math.max(45, project.bpm || 110);
-  const totalBeats = Math.max(4, projectLengthBeats(project));
-  const segLen = Math.min(4, Math.max(1.5, seconds / 6));
-  const count = Math.max(1, Math.min(6, Math.floor(seconds / segLen)));
+  const totalBeats = projectLengthBeats(project);
+  if (totalBeats <= 0) return [];
 
-  const segments: MontageSegment[] = [];
-  if (loudness && loudness.length >= count * 3) {
-    // 在响度曲线上按顺序找若干个局部最响的窗口，保证覆盖整首曲子
-    const slot = Math.floor(loudness.length / count);
-    for (let i = 0; i < count; i++) {
-      const from = i * slot;
-      const to = Math.min(loudness.length - 1, (i + 1) * slot);
-      let bestIdx = from;
-      for (let k = from; k <= to; k++) {
-        if (loudness[k] > loudness[bestIdx]) bestIdx = k;
-      }
-      const centerProgress = bestIdx / Math.max(1, loudness.length - 1);
-      const centerBeat = centerProgress * totalBeats;
-      const start = Math.max(0, Math.min(totalBeats - segLen, centerBeat - segLen / 2));
-      segments.push({ startBeat: start, endBeat: Math.min(totalBeats, start + segLen) });
+  const maxSegments = Math.max(1, Math.min(5, Math.round(seconds / 1.8)));
+  const segBeats = Math.max(2, Math.min(8, seconds / maxSegments / secPerBeat));
+
+  const activeNotes: { startBeat: number; endBeat: number; weight: number }[] = [];
+  for (const track of project.tracks) {
+    if (track.muted || !track.notes.length) continue;
+    if (!INSTRUMENT_MAP[track.instrument]) continue;
+    const vol = Math.max(0.15, track.volume ?? 0.8);
+    for (const note of track.notes) {
+      activeNotes.push({
+        startBeat: note.startBeat,
+        endBeat: note.startBeat + Math.max(0.25, note.durationBeats),
+        weight: Math.max(0.1, note.velocity) * vol,
+      });
     }
-    return segments;
+  }
+  if (activeNotes.length === 0) return [];
+
+  if (totalBeats <= segBeats * 1.35) {
+    return [{ startBeat: 0, endBeat: totalBeats }];
   }
 
-  for (let i = 0; i < count; i++) {
-    const center = ((i + 0.5) / count) * totalBeats;
-    const start = Math.max(0, center - segLen / 2);
-    segments.push({ startBeat: start, endBeat: Math.min(totalBeats, start + segLen) });
+  const hopSec = loudnessHopSec > 0 ? loudnessHopSec : 0.25;
+  const offsetSec = Math.max(0, sourceOffsetSec || 0);
+  const stepBeats = Math.max(1, segBeats * 0.5);
+  const candidates: { startBeat: number; endBeat: number; score: number }[] = [];
+
+  for (let start = 0; start < totalBeats - 0.5; start += stepBeats) {
+    const end = Math.min(totalBeats, start + segBeats);
+    const span = Math.max(0.5, end - start);
+    let noteEnergy = 0;
+    for (const n of activeNotes) {
+      if (n.startBeat < end && n.endBeat > start) {
+        const overlap = Math.min(end, n.endBeat) - Math.max(start, n.startBeat);
+        noteEnergy += n.weight * Math.min(1, overlap / (span * 0.4));
+      }
+    }
+    if (noteEnergy <= 0.02) continue;
+
+    let loudnessWeight = 1;
+    if (loudness && loudness.length > 0) {
+      const realStart = offsetSec + start * secPerBeat;
+      const realEnd = offsetSec + end * secPerBeat;
+      const idx0 = clamp(Math.floor(realStart / hopSec), 0, loudness.length - 1);
+      const idx1 = clamp(Math.floor(realEnd / hopSec), idx0, loudness.length - 1);
+      let dbSum = 0;
+      for (let k = idx0; k <= idx1; k++) dbSum += loudness[k];
+      const avgDb = dbSum / (idx1 - idx0 + 1);
+      loudnessWeight = 0.45 + 0.55 * clamp((avgDb + 24) / 36, 0, 1);
+    }
+
+    candidates.push({ startBeat: start, endBeat: end, score: noteEnergy * loudnessWeight });
   }
-  return segments;
+
+  if (candidates.length === 0) return [];
+
+  const activeMin = candidates[0].startBeat;
+  const activeMax = candidates[candidates.length - 1].endBeat;
+  const activeSpan = Math.max(segBeats, activeMax - activeMin);
+  const bucketCount = Math.min(maxSegments, candidates.length);
+  const chosen: MontageSegment[] = [];
+  const used = new Set<number>();
+
+  const overlapsChosen = (c: MontageSegment) =>
+    chosen.some((s) => c.startBeat < s.endBeat - 0.1 && c.endBeat > s.startBeat + 0.1);
+
+  for (let b = 0; b < bucketCount; b++) {
+    const bStart = activeMin + (b / bucketCount) * activeSpan;
+    const bEnd = activeMin + ((b + 1) / bucketCount) * activeSpan;
+    let bestIdx = -1;
+    let bestScore = -1;
+    for (let i = 0; i < candidates.length; i++) {
+      if (used.has(i)) continue;
+      const c = candidates[i];
+      const center = (c.startBeat + c.endBeat) * 0.5;
+      if (center < bStart || center > bEnd) continue;
+      if (overlapsChosen(c)) continue;
+      if (c.score > bestScore) {
+        bestScore = c.score;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx >= 0) {
+      used.add(bestIdx);
+      chosen.push({ startBeat: candidates[bestIdx].startBeat, endBeat: candidates[bestIdx].endBeat });
+    }
+  }
+
+  if (chosen.length < bucketCount) {
+    const ranked = candidates
+      .map((c, idx) => ({ c, idx }))
+      .sort((a, b) => b.c.score - a.c.score);
+    for (const { c, idx } of ranked) {
+      if (chosen.length >= bucketCount) break;
+      if (used.has(idx) || overlapsChosen(c)) continue;
+      used.add(idx);
+      chosen.push({ startBeat: c.startBeat, endBeat: c.endBeat });
+    }
+  }
+
+  chosen.sort((a, b) => a.startBeat - b.startBeat);
+
+  // Cap cumulative rendered montage duration cleanly around `seconds`
+  const maxBeatsBudget = Math.max(segBeats, (seconds + 0.5) / secPerBeat);
+  const out: MontageSegment[] = [];
+  let accBeats = 0;
+  for (const seg of chosen) {
+    const len = seg.endBeat - seg.startBeat;
+    if (out.length > 0 && accBeats + len > maxBeatsBudget) break;
+    out.push(seg);
+    accBeats += len;
+  }
+  return out;
 }
 
 /** 工程实际长度（拍） */
@@ -835,17 +933,25 @@ export async function measureProjectMontage(
     width?: number;
     /** 传入母带参数时会把整条链（限幅/展宽/EQ）一起渲染，量到的是最终听感 */
     settings?: MasteringSettings;
-    /** 原曲响度曲线：用来挑最响的段落做校准，比均匀取样更有代表性 */
+    /** 原曲响度曲线：用来挑最响且有音符的段落做校准，比均匀取样更有代表性 */
     loudnessCurve?: number[];
+    loudnessHopSec?: number;
+    sourceOffsetSec?: number;
   } = {}
 ): Promise<MontageMeasurement | null> {
   const OfflineCtorResolved = resolveOfflineCtor();
   if (!OfflineCtorResolved) return null;
 
   const sampleRate = options.sampleRate ?? 32000;
-  const seconds = options.seconds ?? 12;
+  const seconds = options.seconds ?? 8;
   const secPerBeat = 60 / Math.max(45, project.bpm || 110);
-  const segments = pickMontageSegments(project, seconds, options.loudnessCurve);
+  const segments = pickMontageSegments(
+    project,
+    seconds,
+    options.loudnessCurve,
+    options.loudnessHopSec ?? project.mastering?.loudnessHopSec ?? 0.25,
+    options.sourceOffsetSec ?? project.mastering?.sourceOffsetSec ?? 0
+  );
   if (segments.length === 0) return null;
 
   const totalSec = segments.reduce((s, seg) => s + (seg.endBeat - seg.startBeat) * secPerBeat, 0) + 0.4;
@@ -904,82 +1010,72 @@ export async function measureProjectMontage(
   const rendered = await ctx.startRendering();
   const left = rendered.getChannelData(0);
   const right = rendered.numberOfChannels > 1 ? rendered.getChannelData(1) : left;
-  const mono = new Float32Array(left.length);
   let peak = 0;
   let sumSq = 0;
   for (let i = 0; i < left.length; i++) {
-    mono[i] = (left[i] + right[i]) * 0.5;
     const a = Math.max(Math.abs(left[i]), Math.abs(right[i]));
     if (a > peak) peak = a;
-    sumSq += mono[i] * mono[i];
+    const m = (left[i] + right[i]) * 0.5;
+    sumSq += m * m;
   }
+  const channelsForLtas = rendered.numberOfChannels > 1 ? [left, right] : [left];
   return {
-    ltas: extractLtasBands([mono], sampleRate),
+    ltas: extractLtasBands(channelsForLtas, sampleRate),
     peak,
     rms: Math.sqrt(sumSq / Math.max(1, left.length)),
   };
 }
 
-/** 把两组 EQ 频段叠加（同频段相加，其余合并），用于多轮迭代校准 */
-function mergeEqBands(a: MasteringBand[], b: MasteringBand[], maxGainDb = 20): MasteringBand[] {
-  const map = new Map<number, MasteringBand>();
-  for (const band of [...a, ...b]) {
-    const key = Math.round(band.hz);
-    const existing = map.get(key);
-    if (existing) {
-      existing.gainDb = clamp(existing.gainDb + band.gainDb, -maxGainDb, maxGainDb);
-    } else {
-      map.set(key, { ...band });
-    }
-  }
-  return [...map.values()]
-    .filter((band) => Math.abs(band.gainDb) >= 0.5)
-    .sort((x, y) => x.hz - y.hz)
-    .map((band) => ({ ...band, gainDb: Math.round(band.gainDb * 10) / 10 }));
-}
-
 /**
  * 生成母带参数。
  *
- * 找一段"蒙太奇"（覆盖全曲的若干小段）真实渲染一次，量出合成器 + 混响 + 限幅 + 展宽
- * 的真实频谱，再据此外推 EQ；随后带上 EQ 再量一次，用残差做修正。
- *
- * 电平不参与这次校准：不同段落密度差太多，由实时播放的 AGC 与导出归一化去对齐，
- * 这样 EQ 只管"形状"，不会因为某一段特别响就把整首推歪。
+ * 当启用 `{ measure: true }` 且环境支持 OfflineAudioContext 时，先离线渲染一小段"蒙太奇"
+ * （以平直 EQ 测出所选乐器组合 + 混响 + 展宽 + 限幅后的真实频谱），再用单轮实测差值计算
+ * 精准匹配 EQ（中频 250–7000 Hz 钳位至 [-7, +5] dB 防止失真），无 OfflineAudioContext 时
+ * 优雅降级为静态平均参考基线。
  */
 export async function calibrateMastering(
   project: ScoreProject,
   profile: SourceToneProfile,
   options: { strength?: number; maxSeconds?: number; targetPeakDb?: number; measure?: boolean } = {}
 ): Promise<MasteringSettings> {
-  const base = buildMasteringFromProfile(profile, options);
-  if (options.measure !== true) return base;
+  const sourceOffsetSec = project.mastering?.sourceOffsetSec;
+  const base: MasteringSettings = {
+    ...buildMasteringFromProfile(profile, options),
+    ...(sourceOffsetSec !== undefined ? { sourceOffsetSec } : {}),
+  };
+  if (options.measure !== true || !resolveOfflineCtor()) return base;
   const targetDb = profile.bands.map((b) => b.db);
 
   try {
-    const first = await measureProjectMontage(project, {
-      seconds: options.maxSeconds ?? 10,
+    const measured = await measureProjectMontage(project, {
+      seconds: options.maxSeconds ?? 8,
       width: base.width,
-      settings: base,
+      settings: { ...base, eqBands: [], outputGainDb: 0 },
+      loudnessCurve: profile.loudnessCurveDb,
+      loudnessHopSec: profile.loudnessHopSec,
+      sourceOffsetSec,
     });
-    if (!first) return base;
+    if (!measured || measured.rms <= 1e-6) return base;
 
-    const strength = options.strength ?? 0.92;
-    let eqBands = computeMatchedEqBands(targetDb, first.ltas, strength, 18);
-
-    const second = await measureProjectMontage(project, {
-      seconds: options.maxSeconds ?? 10,
-      width: base.width,
-      settings: { ...base, eqBands },
+    const strength = options.strength ?? 0.85;
+    const rawEq = computeMatchedEqBands(targetDb, measured.ltas, strength, 14);
+    const eqBands = rawEq.map((band) => {
+      if (band.hz >= 250 && band.hz <= 7000) {
+        return { ...band, gainDb: clamp(band.gainDb, -7, 5) };
+      }
+      return band;
     });
-    if (second) {
-      // 残差修正只做温和的一半，避免把测量噪声也放大成 EQ 抖动
-      eqBands = mergeEqBands(eqBands, computeMatchedEqBands(targetDb, second.ltas, 0.5, 8), 20);
+
+    let errSum = 0;
+    let errCount = 0;
+    for (let i = 0; i < measured.ltas.length; i++) {
+      if (targetDb[i] > -110 && measured.ltas[i] > -110) {
+        errSum += Math.abs(targetDb[i] - measured.ltas[i]);
+        errCount++;
+      }
     }
-
-    const err =
-      first.ltas.reduce((s, v, i) => s + Math.abs(targetDb[i] - v), 0) /
-      Math.max(1, first.ltas.length);
+    const err = errCount > 0 ? errSum / errCount : 0;
 
     return {
       ...base,
@@ -995,10 +1091,11 @@ export async function calibrateMastering(
 
 // 供测试与 UI 展示使用
 export function describeMastering(settings: MasteringSettings): string {
+  const tag = settings.source === 'measured' ? '实测校准 · ' : '';
   const eq = settings.eqBands
     .map((b) => `${b.hz}Hz ${b.gainDb > 0 ? '+' : ''}${b.gainDb.toFixed(1)}dB`)
     .join(' · ');
-  return `宽度 ×${settings.width.toFixed(2)} · 低频截止 ${settings.lowCutHz}Hz · EQ ${eq || '平坦'}`;
+  return `${tag}宽度 ×${settings.width.toFixed(2)} · 低频截止 ${settings.lowCutHz}Hz · EQ ${eq || '平坦'}`;
 }
 
 /** 把 midi 转成便于校对日志的可读音名（保持与主工程一致的最小实现） */

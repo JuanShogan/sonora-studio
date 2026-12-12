@@ -1,4 +1,77 @@
-export type PercussionInstrumentId = 'drum_kit' | 'tanggu' | 'drum_808' | 'latin_percussion';
+export type PercussionInstrumentId =
+  | 'drum_kit'
+  | 'tanggu'
+  | 'drum_808'
+  | 'latin_percussion'
+  | 'drum_edm_909'
+  | 'drum_jazz_brush'
+  | 'drum_lofi_vinyl'
+  | 'drum_orchestral_taiko';
+
+function triggerPitchBody(
+  ctx: BaseAudioContext,
+  out: AudioNode,
+  t: number,
+  startHz: number,
+  endHz: number,
+  dropSec: number,
+  decaySec: number,
+  amp: number,
+  type: OscillatorType = 'sine',
+  lowpassHz?: number
+): void {
+  const osc = ctx.createOscillator();
+  osc.type = type;
+  osc.frequency.setValueAtTime(startHz, t);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(20, endHz), t + dropSec);
+
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.001, t);
+  g.gain.linearRampToValueAtTime(amp, t + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0008, t + decaySec);
+
+  if (lowpassHz) {
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = lowpassHz;
+    osc.connect(lp);
+    lp.connect(g);
+  } else {
+    osc.connect(g);
+  }
+  g.connect(out);
+  osc.start(t);
+  osc.stop(t + decaySec + 0.04);
+}
+
+function triggerFilteredNoise(
+  ctx: BaseAudioContext,
+  out: AudioNode,
+  noiseBuf: AudioBuffer,
+  t: number,
+  filterType: BiquadFilterType,
+  freq: number,
+  q: number,
+  attackSec: number,
+  decaySec: number,
+  amp: number
+): void {
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuf;
+  const flt = ctx.createBiquadFilter();
+  flt.type = filterType;
+  flt.frequency.value = freq;
+  flt.Q.value = q;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0008, t);
+  g.gain.linearRampToValueAtTime(amp, t + Math.max(0.002, attackSec));
+  g.gain.exponentialRampToValueAtTime(0.0008, t + decaySec);
+  src.connect(flt);
+  flt.connect(g);
+  g.connect(out);
+  src.start(t);
+  src.stop(t + decaySec + 0.03);
+}
 
 export function triggerPercussionVoice(
   ctx: BaseAudioContext,
@@ -356,6 +429,186 @@ export function triggerPercussionVoice(
       o.start(t);
       o.stop(t + dur + 0.03);
     });
+    return;
+  }
+
+  // ===== TR-909 EDM / House Punch Drum Machine =====
+  if (instrument === 'drum_edm_909') {
+    if (midi <= 36) {
+      // Punchy 909 kick: tight sub sweep + aggressive upper click
+      triggerPitchBody(ctx, out, t, 178, 46, 0.042, 0.3, vel * 0.96, 'sine', 420);
+      triggerPitchBody(ctx, out, t, 1450, 180, 0.014, 0.025, vel * 0.38, 'triangle');
+      triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', 2400, 1.4, 0.002, 0.018, vel * 0.24);
+      return;
+    }
+    if (midi === 39) {
+      // Crisp 909 Hand Clap (4 staggered bursts)
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1580;
+      bp.Q.value = 1.4;
+      bp.connect(out);
+      [0, 0.009, 0.018, 0.028].forEach((off, idx) => {
+        const tail = idx === 3;
+        triggerFilteredNoise(ctx, bp, noiseBuf, t + off, 'highpass', 850, 0.7, 0.002, tail ? 0.21 : 0.014, vel * (tail ? 0.56 : 0.45));
+      });
+      return;
+    }
+    if (midi === 37 || midi === 38 || midi === 40) {
+      triggerPitchBody(ctx, out, t, 198, 134, 0.048, 0.13, vel * 0.54, 'triangle');
+      triggerPitchBody(ctx, out, t, 342, 235, 0.042, 0.11, vel * 0.3, 'sine');
+      triggerFilteredNoise(ctx, out, noiseBuf, t, 'highpass', 2100, 0.8, 0.002, 0.18, vel * 0.64);
+      return;
+    }
+    if (midi === 42 || midi === 44 || midi === 46) {
+      const isOpen = midi === 46;
+      triggerFilteredNoise(ctx, out, noiseBuf, t, 'highpass', isOpen ? 6900 : 8100, 0.9, 0.002, isOpen ? 0.38 : 0.055, vel * (isOpen ? 0.38 : 0.32));
+      return;
+    }
+    if (midi === 41 || midi === 43 || midi === 45 || midi === 47 || midi === 48 || midi === 50) {
+      const base = midi <= 43 ? 98 : midi <= 47 ? 136 : 186;
+      triggerPitchBody(ctx, out, t, base * 1.55, base, 0.065, 0.24, vel * 0.76, 'sine');
+      return;
+    }
+    const isRide = midi === 51;
+    const dur = isRide ? 0.72 : 1.05;
+    triggerFilteredNoise(ctx, out, noiseBuf, t, 'highpass', isRide ? 6200 : 4200, 0.8, 0.003, dur, vel * (isRide ? 0.28 : 0.36));
+    return;
+  }
+
+  // ===== Jazz Brush Acoustic Kit =====
+  if (instrument === 'drum_jazz_brush') {
+    if (midi <= 36) {
+      triggerPitchBody(ctx, out, t, 118, 52, 0.065, 0.24, vel * 0.84, 'sine', 620);
+      triggerFilteredNoise(ctx, out, noiseBuf, t, 'lowpass', 720, 0.9, 0.004, 0.04, vel * 0.18);
+      return;
+    }
+    if (midi === 37 || midi === 38 || midi === 39 || midi === 40) {
+      // Iconic wire brush swish + delicate ghost tap
+      triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', 3800, 0.95, 0.018, 0.26, vel * 0.44);
+      triggerFilteredNoise(ctx, out, noiseBuf, t, 'highpass', 5400, 0.7, 0.004, 0.14, vel * 0.22);
+      triggerPitchBody(ctx, out, t, 235, 165, 0.035, 0.075, vel * 0.22, 'triangle');
+      return;
+    }
+    if (midi === 42 || midi === 44 || midi === 46) {
+      const isOpen = midi === 46;
+      triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', isOpen ? 5600 : 4800, 1.1, isOpen ? 0.01 : 0.004, isOpen ? 0.34 : 0.055, vel * (isOpen ? 0.28 : 0.22));
+      return;
+    }
+    if (midi === 41 || midi === 43 || midi === 45 || midi === 47 || midi === 48 || midi === 50) {
+      const base = midi <= 43 ? 108 : midi <= 47 ? 145 : 192;
+      triggerPitchBody(ctx, out, t, base * 1.24, base, 0.085, 0.28, vel * 0.68, 'sine');
+      return;
+    }
+    // Sizzle Jazz Ride / Swell Crash
+    const isRide = midi === 51;
+    const dur = isRide ? 0.85 : 1.15;
+    if (isRide) {
+      triggerPitchBody(ctx, out, t, 1940, 1920, 0.02, 0.14, vel * 0.16, 'sine');
+    }
+    triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', isRide ? 6400 : 4400, 0.85, isRide ? 0.004 : 0.035, dur, vel * (isRide ? 0.28 : 0.26));
+    return;
+  }
+
+  // ===== Lo-Fi Dusty Vinyl Drums =====
+  if (instrument === 'drum_lofi_vinyl') {
+    if (midi <= 36) {
+      // Warm muffled vinyl kick
+      triggerPitchBody(ctx, out, t, 134, 46, 0.055, 0.26, vel * 0.92, 'sine', 340);
+      triggerFilteredNoise(ctx, out, noiseBuf, t, 'lowpass', 480, 1.0, 0.003, 0.035, vel * 0.22);
+      return;
+    }
+    if (midi === 39) {
+      triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', 1420, 1.3, 0.004, 0.13, vel * 0.48);
+      return;
+    }
+    if (midi === 37 || midi === 38 || midi === 40) {
+      triggerPitchBody(ctx, out, t, 176, 118, 0.06, 0.12, vel * 0.56, 'triangle', 950);
+      triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', 1950, 0.85, 0.004, 0.16, vel * 0.5);
+      return;
+    }
+    if (midi === 42 || midi === 44 || midi === 46) {
+      const isOpen = midi === 46;
+      triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', 4900, 1.15, 0.008, isOpen ? 0.26 : 0.055, vel * 0.26);
+      return;
+    }
+    if (midi === 41 || midi === 43 || midi === 45 || midi === 47 || midi === 48 || midi === 50) {
+      const base = midi <= 43 ? 90 : midi <= 47 ? 122 : 162;
+      triggerPitchBody(ctx, out, t, base * 1.28, base, 0.09, 0.24, vel * 0.68, 'sine', 920);
+      return;
+    }
+    if (midi === 51) {
+      // Warm Lo-Fi Shaker
+      triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', 5800, 1.3, 0.015, 0.09, vel * 0.3);
+      return;
+    }
+    triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', 3200, 0.75, 0.005, 0.75, vel * 0.28);
+    return;
+  }
+
+  // ===== Orchestral Taiko & Epic Cinematic Percussion =====
+  if (instrument === 'drum_orchestral_taiko') {
+    if (midi <= 36) {
+      // Massive O-Daiko sub-boom + resonant skin
+      triggerPitchBody(ctx, out, t, 98, 36, 0.14, 0.75, vel * 0.95, 'sine');
+      triggerPitchBody(ctx, out, t, 148, 66, 0.09, 0.42, vel * 0.48, 'triangle', 420);
+      triggerFilteredNoise(ctx, out, noiseBuf, t, 'lowpass', 560, 1.1, 0.003, 0.075, vel * 0.36);
+      return;
+    }
+    if (midi === 37 || midi === 38 || midi === 39 || midi === 40) {
+      // Epic orchestral snare ensemble flam
+      [0, 0.018].forEach((off, idx) => {
+        const s = idx === 0 ? 0.62 : 1.0;
+        triggerPitchBody(ctx, out, t + off, 210, 138, 0.05, 0.16, vel * 0.42 * s, 'triangle');
+        triggerFilteredNoise(ctx, out, noiseBuf, t + off, 'bandpass', 2250, 0.9, 0.002, 0.22, vel * 0.56 * s);
+      });
+      return;
+    }
+    if (midi === 42 || midi === 44) {
+      // Crisp Japanese Hyoshigi wooden clappers
+      [2280, 2410].forEach((f, idx) => {
+        const o = ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.value = f;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(vel * (idx === 0 ? 0.42 : 0.26), t);
+        g.gain.exponentialRampToValueAtTime(0.0008, t + 0.045);
+        o.connect(g);
+        g.connect(out);
+        o.start(t);
+        o.stop(t + 0.055);
+      });
+      return;
+    }
+    if (midi === 46) {
+      // Orchestral Piatti crash cymbals
+      triggerFilteredNoise(ctx, out, noiseBuf, t, 'highpass', 3200, 0.8, 0.008, 0.85, vel * 0.36);
+      return;
+    }
+    if (midi === 41 || midi === 43 || midi === 45 || midi === 47 || midi === 48 || midi === 50) {
+      if (midi >= 48) {
+        // Taiko wooden rim hit (Ka)
+        triggerPitchBody(ctx, out, t, 1180, 820, 0.025, 0.06, vel * 0.52, 'triangle');
+        triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', 2600, 2.0, 0.002, 0.035, vel * 0.34);
+      } else {
+        // Shime-Daiko tight high drum
+        triggerPitchBody(ctx, out, t, 175, 114, 0.065, 0.32, vel * 0.78, 'sine');
+      }
+      return;
+    }
+    if (midi === 51) {
+      // Symphonic chime strike
+      [523, 1046, 1442].forEach((f, idx) => {
+        triggerPitchBody(ctx, out, t, f, f, 0.01, 1.15 / (idx + 1), vel * (0.28 / (idx + 1)), 'sine');
+      });
+      return;
+    }
+    // Epic Tam-Tam Gong (49)
+    const partials = [92, 138, 207, 311, 468, 690];
+    partials.forEach((f, idx) => {
+      triggerPitchBody(ctx, out, t, f * 1.02, f * 0.985, 0.5, 2.1, vel * (0.24 / (idx * 0.55 + 1)), idx % 2 === 0 ? 'triangle' : 'sine');
+    });
+    triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', 1850, 0.7, 0.04, 1.4, vel * 0.22);
     return;
   }
 

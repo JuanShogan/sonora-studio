@@ -3,11 +3,19 @@ import { InstrumentId } from '../types/music';
 import {
   CATEGORY_META,
   DRUM_808_PADS,
+  DRUM_EDM_909_PADS,
+  DRUM_JAZZ_BRUSH_PADS,
+  DRUM_KIT_PADS,
+  DRUM_LOFI_VINYL_PADS,
+  DRUM_ORCHESTRAL_TAIKO_PADS,
   INSTRUMENTS,
   INSTRUMENT_MAP,
   LATIN_PERCUSSION_PADS,
+  TANGGU_PADS,
+  getDrumPadsForInstrument,
   mapGmProgramToInstrument,
 } from '../data/instruments';
+import { MATCHABLE_MELODIC_IDS } from '../transcription/timbreClassifier';
 import { TAB_INSTRUMENTS, tuningForInstrument } from '../utils/tabMapping';
 
 const EXPANDED_INSTRUMENTS: InstrumentId[] = [
@@ -80,11 +88,50 @@ const EXPANDED_INSTRUMENTS: InstrumentId[] = [
   'matouqin',
   'kalimba',
   'handpan',
+  // 38 newly added genre/world/electronic instruments & 4 drum kits
+  'bright_pop_piano',
+  'upright_piano',
+  'honky_tonk_piano',
+  'dx7_ep',
+  'fingerstyle_guitar',
+  'chorus_electric_guitar',
+  'crunch_guitar',
+  'muted_guitar',
+  'pick_bass',
+  'fretless_bass',
+  'bass_808_glide',
+  'pop_female_vocal',
+  'pop_male_vocal',
+  'vocal_alto_hum',
+  'vocal_chop_lead',
+  'chamber_strings',
+  'staccato_strings',
+  'contrabass',
+  'piccolo',
+  'english_horn',
+  'muted_trumpet',
+  'soprano_sax',
+  'glockenspiel',
+  'bandoneon',
+  'koto',
+  'shamisen',
+  'oud',
+  'bagpipes',
+  'irish_whistle',
+  'future_bass_chord',
+  'phonk_cowbell',
+  'synth_arp_bell',
+  'synth_moog_bass',
+  'chiptune_square',
+  'drum_edm_909',
+  'drum_jazz_brush',
+  'drum_lofi_vinyl',
+  'drum_orchestral_taiko',
 ];
 
 describe('Instrument catalog integrity', () => {
   it('exposes every instrument through the lookup map', () => {
-    expect(INSTRUMENTS.length).toBeGreaterThanOrEqual(88);
+    expect(INSTRUMENTS.length).toBe(146);
     expect(Object.keys(INSTRUMENT_MAP)).toHaveLength(INSTRUMENTS.length);
     for (const inst of INSTRUMENTS) {
       expect(INSTRUMENT_MAP[inst.id].name).toBe(inst.name);
@@ -140,10 +187,35 @@ describe('Instrument catalog integrity', () => {
     expect(INSTRUMENT_MAP.latin_percussion.isPercussion).toBe(true);
     expect(DRUM_808_PADS).toHaveLength(8);
     expect(LATIN_PERCUSSION_PADS).toHaveLength(8);
+    expect(DRUM_EDM_909_PADS).toHaveLength(8);
+    expect(DRUM_JAZZ_BRUSH_PADS).toHaveLength(8);
+    expect(DRUM_LOFI_VINYL_PADS).toHaveLength(8);
+    expect(DRUM_ORCHESTRAL_TAIKO_PADS).toHaveLength(8);
+    expect(getDrumPadsForInstrument('drum_kit')).toBe(DRUM_KIT_PADS);
+    expect(getDrumPadsForInstrument('tanggu')).toBe(TANGGU_PADS);
+    expect(getDrumPadsForInstrument('drum_808')).toBe(DRUM_808_PADS);
+    expect(getDrumPadsForInstrument('latin_percussion')).toBe(LATIN_PERCUSSION_PADS);
+    expect(getDrumPadsForInstrument('drum_edm_909')).toBe(DRUM_EDM_909_PADS);
+    expect(getDrumPadsForInstrument('drum_jazz_brush')).toBe(DRUM_JAZZ_BRUSH_PADS);
+    expect(getDrumPadsForInstrument('drum_lofi_vinyl')).toBe(DRUM_LOFI_VINYL_PADS);
+    expect(getDrumPadsForInstrument('drum_orchestral_taiko')).toBe(DRUM_ORCHESTRAL_TAIKO_PADS);
+    expect(INSTRUMENT_MAP.drum_edm_909.isPercussion).toBe(true);
+    expect(INSTRUMENT_MAP.drum_jazz_brush.isPercussion).toBe(true);
+    expect(INSTRUMENT_MAP.drum_lofi_vinyl.isPercussion).toBe(true);
+    expect(INSTRUMENT_MAP.drum_orchestral_taiko.isPercussion).toBe(true);
     expect(INSTRUMENT_MAP.guqin.category).toBe('folk');
     expect(INSTRUMENT_MAP.marimba.category).toBe('classical');
     expect(INSTRUMENT_MAP.alto_sax.category).toBe('modern');
+    expect(mapGmProgramToInstrument(1)).toBe('bright_pop_piano');
+    expect(mapGmProgramToInstrument(9)).toBe('glockenspiel');
+    expect(mapGmProgramToInstrument(23)).toBe('bandoneon');
+    expect(mapGmProgramToInstrument(28)).toBe('muted_guitar');
+    expect(mapGmProgramToInstrument(34)).toBe('pick_bass');
+    expect(mapGmProgramToInstrument(35)).toBe('fretless_bass');
+    expect(mapGmProgramToInstrument(59)).toBe('muted_trumpet');
+    expect(mapGmProgramToInstrument(64)).toBe('soprano_sax');
     expect(mapGmProgramToInstrument(65)).toBe('alto_sax');
+    expect(mapGmProgramToInstrument(69)).toBe('english_horn');
     expect(mapGmProgramToInstrument(53)).toBe('lead_vocal_soprano');
     expect(mapGmProgramToInstrument(22)).toBe('harmonica');
     expect(mapGmProgramToInstrument(36)).toBe('slap_bass');
@@ -154,7 +226,23 @@ describe('Instrument catalog integrity', () => {
     expect(TAB_INSTRUMENTS).toContain('ukulele');
     expect(TAB_INSTRUMENTS).toContain('mandolin');
     expect(TAB_INSTRUMENTS).toContain('zhongruan');
+    expect(TAB_INSTRUMENTS).toContain('fingerstyle_guitar');
+    expect(TAB_INSTRUMENTS).toContain('pick_bass');
+    expect(TAB_INSTRUMENTS).toContain('shamisen');
+    expect(TAB_INSTRUMENTS).toContain('oud');
     expect(tuningForInstrument('ukulele').strings).toEqual([67, 60, 64, 69]);
     expect(tuningForInstrument('zhongruan').strings).toEqual([43, 50, 55, 62]);
+    expect(tuningForInstrument('shamisen').strings).toEqual([47, 52, 59]);
+    expect(tuningForInstrument('oud').strings).toEqual([38, 43, 45, 50, 55, 60]);
+  });
+
+  it('registers every non-percussion instrument in the automatic timbre classifier', () => {
+    const matchSet = new Set(MATCHABLE_MELODIC_IDS);
+    const melodic = INSTRUMENTS.filter((i) => !i.isPercussion);
+    expect(melodic.length).toBe(138);
+    for (const inst of melodic) {
+      expect(matchSet.has(inst.id)).toBe(true);
+    }
+    expect(MATCHABLE_MELODIC_IDS.length).toBe(melodic.length);
   });
 });

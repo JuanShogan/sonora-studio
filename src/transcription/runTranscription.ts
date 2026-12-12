@@ -54,7 +54,10 @@ async function finalizeMastering(
   });
 
   try {
-    const mastering = await calibrateMastering(result.project, profile);
+    const mastering = await calibrateMastering(result.project, profile, {
+      measure: true,
+      maxSeconds: 8,
+    });
     return {
       ...result,
       project: { ...result.project, mastering },

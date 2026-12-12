@@ -539,7 +539,7 @@ class SonoraAudioEngine {
   }
 
   /**
-   * Play a musical audition phrase tailored to any of the 53 instruments' natural register & style.
+   * Play a musical audition phrase tailored to any instrument's natural register & style.
    */
   public previewInstrumentDemo(instrument: InstrumentId) {
     const ctx = this.ensureContext();
@@ -548,12 +548,12 @@ class SonoraAudioEngine {
     const now = ctx.currentTime;
     if (inst?.isPercussion) {
       const pattern =
-        instrument === 'drum_808'
+        instrument === 'drum_808' || instrument === 'drum_edm_909' || instrument === 'drum_lofi_vinyl'
           ? [
               [36, 0],
               [42, 0.13],
               [39, 0.26],
-              [56, 0.39],
+              [instrument === 'drum_808' ? 56 : 42, 0.39],
               [36, 0.52],
               [46, 0.64],
             ]
@@ -566,13 +566,22 @@ class SonoraAudioEngine {
                 [48, 0.44],
                 [49, 0.56],
               ]
-            : [
-                [36, 0],
-                [42, 0.14],
-                [38, 0.28],
-                [42, 0.42],
-                [49, 0.56],
-              ];
+            : instrument === 'drum_orchestral_taiko'
+              ? [
+                  [36, 0],
+                  [42, 0.16],
+                  [38, 0.32],
+                  [45, 0.48],
+                  [36, 0.62],
+                  [49, 0.78],
+                ]
+              : [
+                  [36, 0],
+                  [42, 0.14],
+                  [38, 0.28],
+                  [42, 0.42],
+                  [instrument === 'drum_jazz_brush' ? 51 : 49, 0.56],
+                ];
       pattern.forEach(([m, dt]) => {
         scheduleInstrumentNote(ctx, this.masterGain!, this.reverbNode, {
           instrument,
@@ -589,15 +598,26 @@ class SonoraAudioEngine {
     // Lush sustained pads / choir / string ensemble / organs / brass section sound best with a rich chord bloom
     if (
       instrument === 'string_ensemble' ||
+      instrument === 'chamber_strings' ||
+      instrument === 'soft_string_pad' ||
+      instrument === 'analog_string_machine' ||
       instrument === 'choir_pad' ||
+      instrument === 'choir_aah' ||
+      instrument === 'vocal_oh_pad' ||
       instrument === 'synth_pad' ||
       instrument === 'synth_warm_pad' ||
       instrument === 'glass_pad' ||
+      instrument === 'future_bass_chord' ||
+      instrument === 'dark_pad' ||
+      instrument === 'ambient_drone' ||
       instrument === 'pipe_organ' ||
       instrument === 'brass_section' ||
       instrument === 'synth_brass'
     ) {
-      const chord = instrument === 'choir_pad' || instrument === 'glass_pad' ? [60, 64, 67, 72] : [48, 55, 60, 64, 67];
+      const chord =
+        instrument === 'choir_pad' || instrument === 'glass_pad' || instrument === 'choir_aah'
+          ? [60, 64, 67, 72]
+          : [48, 55, 60, 64, 67];
       chord.forEach((m, idx) => {
         scheduleInstrumentNote(ctx, this.masterGain!, this.reverbNode, {
           instrument,
@@ -617,11 +637,17 @@ class SonoraAudioEngine {
 
     if (
       instrument === 'electric_bass' ||
+      instrument === 'pick_bass' ||
+      instrument === 'fretless_bass' ||
       instrument === 'slap_bass' ||
       instrument === 'upright_bass' ||
+      instrument === 'contrabass' ||
       instrument === 'synth_sub_bass' ||
+      instrument === 'bass_808_glide' ||
+      instrument === 'synth_moog_bass' ||
       instrument === 'synth_reese_bass' ||
       instrument === 'synth_acid_bass' ||
+      instrument === 'sub_drone' ||
       instrument === 'tuba'
     ) {
       demoNotes = [36, 43, 46, 48];
@@ -637,8 +663,13 @@ class SonoraAudioEngine {
       instrument === 'french_horn' ||
       instrument === 'trombone' ||
       instrument === 'bassoon' ||
+      instrument === 'english_horn' ||
+      instrument === 'duduk' ||
+      instrument === 'bass_flute' ||
       instrument === 'zhongruan' ||
-      instrument === 'lead_vocal_tenor'
+      instrument === 'oud' ||
+      instrument === 'lead_vocal_tenor' ||
+      instrument === 'pop_male_vocal'
     ) {
       demoNotes = [48, 55, 57, 60];
       step = 0.15;
@@ -650,6 +681,8 @@ class SonoraAudioEngine {
     } else if (
       instrument === 'guzheng' ||
       instrument === 'guqin' ||
+      instrument === 'koto' ||
+      instrument === 'shamisen' ||
       instrument === 'dizi' ||
       instrument === 'xiao' ||
       instrument === 'shakuhachi' ||
@@ -667,18 +700,31 @@ class SonoraAudioEngine {
     } else if (
       instrument === 'ukulele' ||
       instrument === 'kalimba' ||
+      instrument === 'kalimba_soft' ||
       instrument === 'music_box' ||
       instrument === 'celesta' ||
+      instrument === 'glockenspiel' ||
+      instrument === 'piccolo' ||
+      instrument === 'irish_whistle' ||
+      instrument === 'wind_chimes' ||
       instrument === 'xylophone' ||
       instrument === 'mandolin' ||
       instrument === 'steel_drums'
     ) {
-      demoNotes = [67, 72, 76, 79];
+      demoNotes = instrument === 'piccolo' || instrument === 'glockenspiel' ? [72, 76, 79, 84] : [67, 72, 76, 79];
       step = 0.1;
-    } else if (instrument === 'chiptune_lead') {
+    } else if (instrument === 'chiptune_lead' || instrument === 'chiptune_square') {
       demoNotes = [60, 64, 67, 72, 76, 72];
       step = 0.08;
       noteDur = 0.18;
+    } else if (instrument === 'phonk_cowbell') {
+      demoNotes = [60, 63, 67, 65, 63];
+      step = 0.13;
+      noteDur = 0.24;
+    } else if (instrument === 'muted_guitar' || instrument === 'staccato_strings') {
+      demoNotes = [55, 55, 60, 64, 67];
+      step = 0.11;
+      noteDur = 0.22;
     } else {
       demoNotes = [60, 64, 67, 72];
     }

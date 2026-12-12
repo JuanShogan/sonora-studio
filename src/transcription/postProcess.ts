@@ -45,6 +45,11 @@ export interface SharedAudioFeatures {
   subKickTailRatio: number;
   midHandDrumRatio: number;
   highHatRatio: number;
+  punchKickRatio?: number;
+  brushNoiseRatio?: number;
+  lofiDarkRatio?: number;
+  epicLowBoomRatio?: number;
+  percCentroidHz?: number;
   tempoEst: { bpm: number; phaseSec: number };
 }
 
@@ -463,17 +468,24 @@ export function computeSharedAudioFeatures(
 
   const tempoEst = estimateTempoAndPhase(onsetEnv, onsetHopSec);
 
-  // Measure percussion band ratios for automatic drum kit classification (Acoustic vs TR-808 vs Latin vs Tanggu)
+  // Measure percussion band ratios for automatic drum kit classification (8 kits)
   const subHiBin = Math.min(maxBin - 1, Math.max(3, Math.ceil((85 * fftSize) / sampleRate)));
+  const punchHiBin = Math.min(maxBin - 1, Math.max(subHiBin + 1, Math.ceil((180 * fftSize) / sampleRate)));
   const handLoBin = Math.min(maxBin - 1, Math.floor((200 * fftSize) / sampleRate));
   const handHiBin = Math.min(maxBin - 1, Math.ceil((900 * fftSize) / sampleRate));
+  const brushLoBin = Math.min(maxBin - 1, Math.floor((2400 * fftSize) / sampleRate));
+  const brushHiBin = Math.min(maxBin - 1, Math.ceil((5200 * fftSize) / sampleRate));
   const hatLoBin = Math.min(maxBin - 1, Math.floor((5200 * fftSize) / sampleRate));
 
   let subPercSum = 0;
   let subHarmTailSum = 0;
+  let punchPercSum = 0;
   let handPercSum = 0;
+  let brushPercSum = 0;
   let hatPercSum = 0;
   let totalPercBand = 1e-6;
+  let allPercEnergy = 1e-6;
+  let percCentNum = 0;
 
   for (let f = 0; f < numPercFrames; f++) {
     const p = percFrames[f];
@@ -485,13 +497,23 @@ export function computeSharedAudioFeatures(
       subHarmTailSum += Math.max(0, m[k] - p[k]);
       totalPercBand += p[k];
     }
+    for (let k = subHiBin + 1; k <= punchHiBin; k++) {
+      punchPercSum += p[k];
+    }
     for (let k = handLoBin; k <= handHiBin; k++) {
       handPercSum += p[k];
       totalPercBand += p[k];
     }
+    for (let k = brushLoBin; k < brushHiBin; k++) {
+      brushPercSum += p[k];
+    }
     for (let k = hatLoBin; k < maxBin; k++) {
       hatPercSum += p[k];
       totalPercBand += p[k];
+    }
+    for (let k = 2; k < maxBin; k++) {
+      allPercEnergy += p[k];
+      percCentNum += p[k] * (k * binHz);
     }
   }
 
@@ -499,6 +521,11 @@ export function computeSharedAudioFeatures(
     subPercSum > 1e-4 ? Math.min(1, (subHarmTailSum / (subHarmTailSum + subPercSum * 3.5)) * 1.45) : 0;
   const midHandDrumRatio = Math.min(1, handPercSum / totalPercBand);
   const highHatRatio = Math.min(1, hatPercSum / totalPercBand);
+  const punchKickRatio = Math.min(1, punchPercSum / allPercEnergy);
+  const brushNoiseRatio = Math.min(1, brushPercSum / allPercEnergy);
+  const epicLowBoomRatio = Math.min(1, (subPercSum + punchPercSum * 0.55) / allPercEnergy);
+  const percCentroidHz = percCentNum / allPercEnergy;
+  const lofiDarkRatio = Math.max(0, Math.min(1, 1 - (percCentroidHz - 600) / 2600));
 
   return {
     sampleRate,
@@ -520,6 +547,11 @@ export function computeSharedAudioFeatures(
     subKickTailRatio,
     midHandDrumRatio,
     highHatRatio,
+    punchKickRatio,
+    brushNoiseRatio,
+    lofiDarkRatio,
+    epicLowBoomRatio,
+    percCentroidHz,
     tempoEst,
   };
 }
@@ -1307,6 +1339,13 @@ export function buildTranscribedProject(
         midHandDrumRatio: features.midHandDrumRatio,
         highHatRatio: features.highHatRatio,
         pentatonicRatio: fullProfile.pentatonicRatio,
+        punchKickRatio: features.punchKickRatio,
+        brushNoiseRatio: features.brushNoiseRatio,
+        lofiDarkRatio: features.lofiDarkRatio,
+        epicLowBoomRatio: features.epicLowBoomRatio,
+        percCentroidHz: features.percCentroidHz,
+        bpm: detectedBpm,
+        leadHint: hints[0]?.instrument,
       });
       const drumNotes = quantizeNotesToBeats(
         drumRaw,

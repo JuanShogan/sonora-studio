@@ -22,14 +22,20 @@ export const TAB_TUNINGS: Record<string, TabTuning> = {
   ukulele: { id: 'ukulele', label: '尤克里里 G–C–E–A', strings: [67, 60, 64, 69] },
   mandolin: { id: 'mandolin', label: '曼陀林 G–D–A–E', strings: [55, 62, 69, 76] },
   banjo: { id: 'banjo', label: '班卓琴 G–D–G–B–D', strings: [67, 50, 55, 59, 62] },
+  shamisen: { id: 'shamisen', label: '三味线本调子 B–E–B', strings: [47, 52, 59] },
+  oud: { id: 'oud', label: '乌德琴定弦 D–G–A–D–G–C', strings: [38, 43, 45, 50, 55, 60] },
 };
 
 /** 能出 TAB 的乐器（其余乐器回退到吉他标准音，仅作示意） */
 export const TAB_INSTRUMENTS: InstrumentId[] = [
   'acoustic_guitar',
+  'fingerstyle_guitar',
   'twelve_string_guitar',
   'nylon_guitar',
   'electric_guitar',
+  'chorus_electric_guitar',
+  'crunch_guitar',
+  'muted_guitar',
   'jazz_guitar',
   'overdrive_guitar',
   'metal_guitar',
@@ -37,15 +43,21 @@ export const TAB_INSTRUMENTS: InstrumentId[] = [
   'banjo',
   'mandolin',
   'electric_bass',
+  'pick_bass',
+  'fretless_bass',
   'slap_bass',
   'upright_bass',
   'pipa',
   'zhongruan',
+  'shamisen',
+  'oud',
 ];
 
 export function tuningForInstrument(instrument: InstrumentId): TabTuning {
   switch (instrument) {
     case 'electric_bass':
+    case 'pick_bass':
+    case 'fretless_bass':
     case 'slap_bass':
     case 'upright_bass':
       return TAB_TUNINGS.bass;
@@ -59,6 +71,10 @@ export function tuningForInstrument(instrument: InstrumentId): TabTuning {
       return TAB_TUNINGS.mandolin;
     case 'banjo':
       return TAB_TUNINGS.banjo;
+    case 'shamisen':
+      return TAB_TUNINGS.shamisen;
+    case 'oud':
+      return TAB_TUNINGS.oud;
     default:
       return TAB_TUNINGS.guitar;
   }

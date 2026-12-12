@@ -113,7 +113,53 @@ export type InstrumentId =
   | 'kalimba_soft'
   | 'ambient_drone'
   | 'dark_pad'
-  | 'sub_drone';
+  | 'sub_drone'
+  // ===== Expanded Genre & World Timbres (38) =====
+  // Keyboards (4)
+  | 'bright_pop_piano'
+  | 'upright_piano'
+  | 'honky_tonk_piano'
+  | 'dx7_ep'
+  // Guitars & Basses (7)
+  | 'fingerstyle_guitar'
+  | 'chorus_electric_guitar'
+  | 'crunch_guitar'
+  | 'muted_guitar'
+  | 'pick_bass'
+  | 'fretless_bass'
+  | 'bass_808_glide'
+  // Vocals (4)
+  | 'pop_female_vocal'
+  | 'pop_male_vocal'
+  | 'vocal_alto_hum'
+  | 'vocal_chop_lead'
+  // Orchestra, Winds & Percussion Mallets (9)
+  | 'chamber_strings'
+  | 'staccato_strings'
+  | 'contrabass'
+  | 'piccolo'
+  | 'english_horn'
+  | 'muted_trumpet'
+  | 'soprano_sax'
+  | 'glockenspiel'
+  | 'bandoneon'
+  // Folk & World (5)
+  | 'koto'
+  | 'shamisen'
+  | 'oud'
+  | 'bagpipes'
+  | 'irish_whistle'
+  // Modern Electronic (5)
+  | 'future_bass_chord'
+  | 'phonk_cowbell'
+  | 'synth_arp_bell'
+  | 'synth_moog_bass'
+  | 'chiptune_square'
+  // Percussion Kits (4)
+  | 'drum_edm_909'
+  | 'drum_jazz_brush'
+  | 'drum_lofi_vinyl'
+  | 'drum_orchestral_taiko';
 
 export interface InstrumentDefinition {
   id: InstrumentId;

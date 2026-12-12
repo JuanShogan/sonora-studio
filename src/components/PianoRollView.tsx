@@ -11,7 +11,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { audioEngine } from '../audio/audioEngine';
-import { DRUM_KIT_PADS, INSTRUMENT_MAP, TANGGU_PADS } from '../data/instruments';
+import { INSTRUMENT_MAP, getDrumPadsForInstrument } from '../data/instruments';
 import { NoteEvent, ScoreProject, Track } from '../types/music';
 import {
   createId,
@@ -59,7 +59,7 @@ export const PianoRollView: React.FC<PianoRollViewProps> = ({
 
   const rows = useMemo(() => {
     if (isPercussion) {
-      const pads = activeTrack?.instrument === 'tanggu' ? TANGGU_PADS : DRUM_KIT_PADS;
+      const pads = getDrumPadsForInstrument(activeTrack?.instrument);
       return [...pads].reverse().map((p) => ({
         midi: p.midi,
         label: p.name,

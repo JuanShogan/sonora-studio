@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Moon, Printer, Sun } from 'lucide-react';
 import { audioEngine } from '../audio/audioEngine';
-import { DRUM_KIT_PADS, INSTRUMENT_MAP, TANGGU_PADS } from '../data/instruments';
+import { INSTRUMENT_MAP, getDrumPadsForInstrument } from '../data/instruments';
 import { NoteEvent, ScoreProject, Track } from '../types/music';
 import { getKeyInfo, getScoreTotalBeats, midiToJianpu } from '../utils/musicTheory';
 
@@ -155,7 +155,7 @@ export const JianpuView: React.FC<JianpuViewProps> = ({
   }, [activeTrack, totalMeasures, numerator]);
 
   const drumLabelMap = useMemo(() => {
-    const pads = activeTrack?.instrument === 'tanggu' ? TANGGU_PADS : DRUM_KIT_PADS;
+    const pads = getDrumPadsForInstrument(activeTrack?.instrument);
     const map = new Map<number, string>();
     pads.forEach((p) => map.set(p.midi, p.shortName));
     return map;

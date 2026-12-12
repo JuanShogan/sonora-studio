@@ -2,11 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronUp, Circle, Disc, Keyboard, Music2, Sparkles } from 'lucide-react';
 import { audioEngine } from '../audio/audioEngine';
 import {
-  DRUM_808_PADS,
   DRUM_KIT_PADS,
   INSTRUMENT_MAP,
-  LATIN_PERCUSSION_PADS,
-  TANGGU_PADS,
+  getDrumPadsForInstrument,
 } from '../data/instruments';
 import { KeySignature, Track } from '../types/music';
 import { isBlackKey, midiToJianpu, midiToNoteName } from '../utils/musicTheory';
@@ -109,12 +107,10 @@ export const VirtualInstrumentDeck: React.FC<VirtualInstrumentDeckProps> = ({
     return 'keyboard';
   }, [isPercussion, surfaceOverride, hasStrings, track?.instrument]);
 
-  const drumPads = useMemo(() => {
-    if (track?.instrument === 'tanggu') return TANGGU_PADS;
-    if (track?.instrument === 'drum_808') return DRUM_808_PADS;
-    if (track?.instrument === 'latin_percussion') return LATIN_PERCUSSION_PADS;
-    return DRUM_KIT_PADS;
-  }, [track?.instrument]);
+  const drumPads = useMemo(
+    () => getDrumPadsForInstrument(track?.instrument),
+    [track?.instrument]
+  );
 
   const triggerNoteDown = useCallback(
     (midi: number, sourceKey: string) => {

@@ -464,4 +464,121 @@ describe('Basic Pitch Neural Activation Decoder & Instant Cache Redecode', () =>
     // Must not hallucinate phantom low bass notes (< E3 = 52) during a high-register dyad intro
     expect(allNotes.filter((n) => n.midi < 52)).toHaveLength(0);
   });
+
+  it('matches all 8 drum kits and diverse genre timbres accurately', () => {
+    const keyC = { tonic: 0, mode: 'major' as const };
+
+    // 4 new drum kits
+    expect(
+      matchDrumKitInstrument({
+        percussiveRatio: 0.45,
+        subKickTailRatio: 0.28,
+        midHandDrumRatio: 0.2,
+        highHatRatio: 0.38,
+        pentatonicRatio: 0.5,
+        punchKickRatio: 0.42,
+        bpm: 128,
+      }).instrument
+    ).toBe('drum_edm_909');
+
+    expect(
+      matchDrumKitInstrument({
+        percussiveRatio: 0.38,
+        subKickTailRatio: 0.1,
+        midHandDrumRatio: 0.25,
+        highHatRatio: 0.34,
+        pentatonicRatio: 0.48,
+        punchKickRatio: 0.16,
+        brushNoiseRatio: 0.44,
+        leadHint: 'alto_sax',
+      }).instrument
+    ).toBe('drum_jazz_brush');
+
+    expect(
+      matchDrumKitInstrument({
+        percussiveRatio: 0.4,
+        subKickTailRatio: 0.24,
+        midHandDrumRatio: 0.34,
+        highHatRatio: 0.1,
+        pentatonicRatio: 0.5,
+        lofiDarkRatio: 0.72,
+        leadHint: 'lofi_keys',
+      }).instrument
+    ).toBe('drum_lofi_vinyl');
+
+    expect(
+      matchDrumKitInstrument({
+        percussiveRatio: 0.44,
+        subKickTailRatio: 0.32,
+        midHandDrumRatio: 0.25,
+        highHatRatio: 0.1,
+        pentatonicRatio: 0.5,
+        epicLowBoomRatio: 0.64,
+        leadHint: 'string_ensemble',
+      }).instrument
+    ).toBe('drum_orchestral_taiko');
+
+    // Pop female vocal vs EDM vocal chop lead
+    const popVocalProfile = computeTrackTimbreProfile(
+      Array.from({ length: 8 }, (_, i) => ({
+        midi: 67 + (i % 5),
+        startSec: i * 0.45,
+        durationSec: 0.4,
+        velocity: 0.82,
+        avgCentroidHz: 2370,
+        rolloffHz: 4220,
+        flatness: 0.126,
+        attackSharpness: 0.36,
+        sustainRatio: 0.72,
+        oddRatio: 0.48,
+        upperHarmRatio: 0.64,
+        vibratoCents: 18,
+      })),
+      keyC,
+      0.14
+    );
+    expect(matchTrackInstrument(popVocalProfile, 'melody').instrument).toBe('pop_female_vocal');
+
+    // GameBoy 50% square chiptune
+    const chipProfile = computeTrackTimbreProfile(
+      Array.from({ length: 8 }, (_, i) => ({
+        midi: 64 + (i % 7),
+        startSec: i * 0.2,
+        durationSec: 0.18,
+        velocity: 0.88,
+        avgCentroidHz: 2520,
+        rolloffHz: 4560,
+        flatness: 0.028,
+        attackSharpness: 0.94,
+        sustainRatio: 0.86,
+        oddRatio: 0.94,
+        upperHarmRatio: 0.68,
+        vibratoCents: 2,
+      })),
+      keyC,
+      0.22
+    );
+    expect(matchTrackInstrument(chipProfile, 'melody').instrument).toBe('chiptune_square');
+
+    // Orchestral contrabass matches cello/violin lead nicely
+    const contraProfile = computeTrackTimbreProfile(
+      Array.from({ length: 6 }, (_, i) => ({
+        midi: 34 + (i % 4),
+        startSec: i * 0.6,
+        durationSec: 0.55,
+        velocity: 0.8,
+        avgCentroidHz: 890,
+        rolloffHz: 1820,
+        flatness: 0.063,
+        attackSharpness: 0.2,
+        sustainRatio: 0.84,
+        oddRatio: 0.54,
+        upperHarmRatio: 0.42,
+        vibratoCents: 8,
+      })),
+      keyC,
+      0.1
+    );
+    expect(matchTrackInstrument(contraProfile, 'bass', 'violin').instrument).toBe('contrabass');
+  });
 });

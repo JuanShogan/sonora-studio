@@ -3,8 +3,11 @@ import {
   analyzeSourceTone,
   applySourceDynamics,
   buildMasteringFromProfile,
+  calibrateMastering,
   computeMatchedEqBands,
   describeMastering,
+  pickMontageSegments,
+  setOfflineContextCtor,
   spreadPan,
   TONE_BAND_CENTERS,
   SYNTH_REFERENCE_LTAS_DB,
@@ -110,5 +113,145 @@ describe('tone matching', () => {
     expect(spreadPan(0, 36, 1.6)).toBeLessThan(-0.1);
     expect(spreadPan(0.9, 84, 2.4)).toBeLessThanOrEqual(1);
     expect(spreadPan(-0.9, 36, 2.4)).toBeGreaterThanOrEqual(-1);
+  });
+
+  it('picks active multi-section montage segments and skips silent spans', () => {
+    const project = {
+      id: 'p_montage',
+      title: 'Montage Test',
+      bpm: 120,
+      timeSignature: { numerator: 4, denominator: 4 },
+      keySignature: { tonic: 0, mode: 'major' as const },
+      tracks: [
+        track([
+          // Intro notes at beats 0..4
+          note(60, 0, 2, 0.7),
+          note(64, 2, 2, 0.7),
+          // Long silence between beats 4..20
+          // Verse notes at beats 20..28
+          note(67, 20, 4, 0.8),
+          note(72, 24, 4, 0.85),
+          // Chorus notes at beats 36..44
+          note(76, 36, 4, 0.95),
+          note(79, 40, 4, 0.95),
+        ]),
+      ],
+    };
+
+    const segs = pickMontageSegments(project, 8);
+    expect(segs.length).toBeGreaterThanOrEqual(2);
+    // Every selected segment must overlap actual note events (no silent beat 6..18 segment)
+    for (const seg of segs) {
+      const hasNotes = project.tracks[0].notes.some(
+        (n) => n.startBeat < seg.endBeat && n.startBeat + n.durationBeats > seg.startBeat
+      );
+      expect(hasNotes).toBe(true);
+    }
+  });
+
+  it('falls back cleanly without OfflineAudioContext and runs single-pass measured calibration when available', async () => {
+    const profile = analyzeSourceTone(makeSource(2), SR);
+    const proj = {
+      id: 'p_cal',
+      title: 'Calibrate Test',
+      bpm: 120,
+      timeSignature: { numerator: 4, denominator: 4 },
+      keySignature: { tonic: 0, mode: 'major' as const },
+      tracks: [track([note(60, 0, 2, 0.8), note(64, 2, 2, 0.8), note(67, 4, 2, 0.85)])],
+      mastering: { ...buildMasteringFromProfile(profile), sourceOffsetSec: 1.25 },
+    };
+
+    setOfflineContextCtor(null);
+    const refResult = await calibrateMastering(proj, profile, { measure: true, maxSeconds: 6 });
+    expect(refResult.source).toBe('reference');
+    expect(refResult.sourceOffsetSec).toBe(1.25);
+
+    // Mock minimal OfflineAudioContext rendering bright saw-like audio to verify real measurement path
+    class MockOfflineAudioContext {
+      sampleRate: number;
+      length: number;
+      destination = { connect: () => {} };
+      currentTime = 0;
+      constructor(_ch: number, len: number, sr: number) {
+        this.length = len;
+        this.sampleRate = sr;
+      }
+      createGain() {
+        return { gain: { value: 1, setValueAtTime: () => {}, linearRampToValueAtTime: () => {}, exponentialRampToValueAtTime: () => {}, setTargetAtTime: () => {}, cancelScheduledValues: () => {} }, connect: () => {}, disconnect: () => {} };
+      }
+      createStereoPanner() {
+        return { pan: { value: 0 }, connect: () => {}, disconnect: () => {} };
+      }
+      createBiquadFilter() {
+        return { type: 'lowpass', frequency: { value: 1000, setValueAtTime: () => {}, linearRampToValueAtTime: () => {}, exponentialRampToValueAtTime: () => {}, setTargetAtTime: () => {} }, Q: { value: 1 }, gain: { value: 0 }, connect: () => {}, disconnect: () => {} };
+      }
+      createWaveShaper() {
+        return { curve: null, oversample: 'none', connect: () => {}, disconnect: () => {} };
+      }
+      createConvolver() {
+        return { buffer: null, connect: () => {}, disconnect: () => {} };
+      }
+      createChannelSplitter() {
+        return { connect: () => {}, disconnect: () => {} };
+      }
+      createChannelMerger() {
+        return { connect: () => {}, disconnect: () => {} };
+      }
+      createDelay() {
+        return { delayTime: { value: 0 }, connect: () => {}, disconnect: () => {} };
+      }
+      createOscillator() {
+        return { type: 'sine', frequency: { value: 440, setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} }, detune: { value: 0, setValueAtTime: () => {} }, setPeriodicWave: () => {}, connect: () => {}, start: () => {}, stop: () => {}, disconnect: () => {} };
+      }
+      createPeriodicWave() {
+        return {};
+      }
+      createBuffer(ch: number, len: number, sr: number) {
+        const chData = Array.from({ length: ch }, () => new Float32Array(len));
+        return {
+          numberOfChannels: ch,
+          length: len,
+          sampleRate: sr,
+          getChannelData: (idx: number) => chData[idx],
+        };
+      }
+      createBufferSource() {
+        return { buffer: null, loop: false, detune: { setValueAtTime: () => {} }, connect: () => {}, start: () => {}, stop: () => {}, disconnect: () => {} };
+      }
+      async startRendering() {
+        const n = this.length;
+        const left = new Float32Array(n);
+        const right = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const t = i / this.sampleRate;
+          // Bright synthetic harmonics to force measurable EQ delta vs dark source
+          left[i] = 0.25 * Math.sin(2 * Math.PI * 440 * t) + 0.22 * Math.sin(2 * Math.PI * 3520 * t);
+          right[i] = left[i];
+        }
+        return {
+          numberOfChannels: 2,
+          length: n,
+          sampleRate: this.sampleRate,
+          getChannelData: (c: number) => (c === 0 ? left : right),
+        };
+      }
+    }
+
+    try {
+      setOfflineContextCtor(MockOfflineAudioContext as unknown as new (c: number, l: number, s: number) => OfflineAudioContext);
+      const measured = await calibrateMastering(proj, profile, { measure: true, maxSeconds: 6 });
+      expect(measured.source).toBe('measured');
+      expect(measured.sourceOffsetSec).toBe(1.25);
+      expect(typeof measured.spectralErrorDb).toBe('number');
+      for (const band of measured.eqBands) {
+        if (band.hz >= 250 && band.hz <= 7000) {
+          expect(band.gainDb).toBeGreaterThanOrEqual(-7.0001);
+          expect(band.gainDb).toBeLessThanOrEqual(5.0001);
+        }
+      }
+      expect(describeMastering(measured)).toContain('实测校准');
+    } finally {
+      setOfflineContextCtor(null);
+    }
   });
 });
