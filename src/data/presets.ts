@@ -1,4 +1,5 @@
 import { NoteEvent, ScoreProject } from '../types/music';
+import { buildEpicSuonaWarDrumsReplica } from './epicReplicaPreset';
 
 type RawNote = [midi: number, startBeat: number, durationBeats: number, velocity?: number];
 
@@ -371,6 +372,7 @@ function buildTwinkleDemo(): ScoreProject {
 }
 
 export const PRESET_SCORES: ScoreProject[] = [
+  buildEpicSuonaWarDrumsReplica(),
   buildFolkQinghua(),
   buildClassicalCanon(),
   buildModernSunnyBand(),

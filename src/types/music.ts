@@ -159,7 +159,14 @@ export type InstrumentId =
   | 'drum_edm_909'
   | 'drum_jazz_brush'
   | 'drum_lofi_vinyl'
-  | 'drum_orchestral_taiko';
+  | 'drum_orchestral_taiko'
+  // ===== Epic Chinese Symphonic & Cinematic Timbres (6) =====
+  | 'jinghu'
+  | 'war_horn'
+  | 'cinematic_braam'
+  | 'epic_choir'
+  | 'hybrid_epic_bass'
+  | 'chinese_war_drums';
 
 export interface InstrumentDefinition {
   id: InstrumentId;

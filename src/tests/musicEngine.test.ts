@@ -773,4 +773,39 @@ describe('Basic Pitch Neural Activation Decoder & Instant Cache Redecode', () =>
     expect(sparseRes.project.tracks.some((t) => t.name.includes('贝斯'))).toBe(false);
     expect(sparseRes.project.tracks.length).toBe(1);
   });
+
+  it('includes the 10-track 60-bar Chinese epic symphonic replica preset and matches chinese_war_drums', () => {
+    const epic = PRESET_SCORES.find((p) => p.id === 'preset-epic-chinese-war');
+    expect(epic).toBeDefined();
+    expect(epic!.bpm).toBe(78);
+    expect(epic!.tracks).toHaveLength(10);
+    expect(epic!.tracks.every((t) => t.notes.length > 0 && Boolean(INSTRUMENT_MAP[t.instrument]))).toBe(true);
+    expect(epic!.tracks.some((t) => t.instrument === 'jinghu')).toBe(true);
+    expect(epic!.tracks.some((t) => t.instrument === 'suona')).toBe(true);
+    expect(epic!.tracks.some((t) => t.instrument === 'cinematic_braam')).toBe(true);
+    expect(epic!.tracks.some((t) => t.instrument === 'war_horn')).toBe(true);
+    expect(epic!.tracks.some((t) => t.instrument === 'epic_choir')).toBe(true);
+    expect(epic!.tracks.some((t) => t.instrument === 'hybrid_epic_bass')).toBe(true);
+    expect(epic!.tracks.some((t) => t.instrument === 'chinese_war_drums')).toBe(true);
+
+    // Also verify MIDI export roundtrip on the 60-bar epic replica preset
+    const midiBytes = exportScoreToMidi(epic!);
+    expect(midiBytes.length).toBeGreaterThan(2000);
+    const reparsed = parseMidiFile(midiBytes.buffer as ArrayBuffer, 'epic-replica.mid');
+    expect(reparsed.bpm).toBe(78);
+    expect(reparsed.tracks.length).toBe(10);
+
+    // Drum classifier matches chinese_war_drums on epic Chinese war cues
+    expect(
+      matchDrumKitInstrument({
+        percussiveRatio: 0.46,
+        subKickTailRatio: 0.34,
+        midHandDrumRatio: 0.3,
+        highHatRatio: 0.14,
+        pentatonicRatio: 0.78,
+        epicLowBoomRatio: 0.64,
+        leadHint: 'suona',
+      }).instrument
+    ).toBe('chinese_war_drums');
+  });
 });

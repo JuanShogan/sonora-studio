@@ -1854,6 +1854,80 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     range: [35, 60],
     accentColor: '#b91c1c',
   },
+  // ===== Epic Chinese Symphonic & Cinematic Timbres (6) =====
+  {
+    id: 'jinghu',
+    name: '戏曲京胡',
+    englishName: 'Peking Opera Jinghu',
+    category: 'folk',
+    shortLabel: '京胡',
+    description: '竹筒蛇皮高音拉弦，穿透力极强的戏曲滑音与悲壮哭腔颤音，国风史诗独奏灵魂',
+    gmProgram: 110,
+    defaultClef: 'treble',
+    range: [60, 98],
+    accentColor: '#dc2626',
+  },
+  {
+    id: 'war_horn',
+    name: '远古战角',
+    englishName: 'Ancient War Horn',
+    category: 'classical',
+    shortLabel: '战角',
+    description: '深沉苍凉的战场低音号角与远山风啸泛音，铺垫史诗战前压迫感与辽阔气场',
+    gmProgram: 60,
+    defaultClef: 'bass',
+    range: [26, 62],
+    accentColor: '#92400e',
+  },
+  {
+    id: 'cinematic_braam',
+    name: '史诗铜管重击 Braam',
+    englishName: 'Cinematic Brass Braam',
+    category: 'electronic',
+    shortLabel: '史诗Braam',
+    description: '电影预告片级低音铜管饱和咆哮与震胸亚低频冲击，瞬间点燃战争大片气势',
+    gmProgram: 62,
+    defaultClef: 'bass',
+    range: [21, 60],
+    accentColor: '#7f1d1d',
+  },
+  {
+    id: 'epic_choir',
+    name: '史诗战歌大合唱',
+    englishName: 'Epic Symphonic Choir',
+    category: 'classical',
+    shortLabel: '史诗合唱',
+    description: '宏大厚重的交响混声齐唱，强力度胸腔共鸣与史诗大厅混响，高潮铺底利器',
+    gmProgram: 52,
+    defaultClef: 'treble',
+    range: [38, 86],
+    accentColor: '#991b1b',
+  },
+  {
+    id: 'hybrid_epic_bass',
+    name: '史诗工业重低音',
+    englishName: 'Hybrid Epic Pulse Bass',
+    category: 'electronic',
+    shortLabel: '工业重低音',
+    description: '紧致饱和失真与亚低频锁定的电影工业脉动贝斯，高潮段落如战车滚滚推进',
+    gmProgram: 39,
+    defaultClef: 'bass',
+    range: [24, 58],
+    accentColor: '#18181b',
+  },
+  {
+    id: 'chinese_war_drums',
+    name: '国风史诗战鼓大锣',
+    englishName: 'Chinese Epic War Drums & Gong',
+    category: 'folk',
+    shortLabel: '史诗战鼓',
+    description: '巨型大堂战鼓、排鼓连打滚奏、响铜大锣、戏曲大铙与史诗铁砧撞击，沙场点兵专属套件',
+    gmProgram: 128,
+    isPercussion: true,
+    defaultClef: 'percussion',
+    range: [35, 60],
+    accentColor: '#991b1b',
+  },
 ];
 
 export const INSTRUMENT_MAP: Record<InstrumentId, InstrumentDefinition> = INSTRUMENTS.reduce(
@@ -1960,6 +2034,17 @@ export const DRUM_ORCHESTRAL_TAIKO_PADS: DrumPadSpec[] = [
   { midi: 51, name: '交响定音重铃 Chime', shortName: '史诗铃', keyHint: ',', color: '#ec4899' },
 ];
 
+export const CHINESE_WAR_DRUMS_PADS: DrumPadSpec[] = [
+  { midi: 36, name: '巨型战鼓大堂鼓 War Drum', shortName: '巨型战鼓', keyHint: 'Z', color: '#991b1b' },
+  { midi: 38, name: '千军齐敲战鼓 Ensemble', shortName: '齐敲战鼓', keyHint: 'X', color: '#dc2626' },
+  { midi: 42, name: '戏曲硬木梆子 Bangzi', shortName: '梆子', keyHint: 'C', color: '#d97706' },
+  { midi: 46, name: '戏曲炸裂大铙 Bo Cymbal', shortName: '大铙大镲', keyHint: 'V', color: '#eab308' },
+  { midi: 45, name: '低音排鼓滚奏 Low Paigu', shortName: '低音排鼓', keyHint: 'B', color: '#b91c1c' },
+  { midi: 48, name: '高音排鼓击边 High Paigu', shortName: '高音排鼓', keyHint: 'N', color: '#ea580c' },
+  { midi: 49, name: '响铜大锣 Giant Gong', shortName: '响铜大锣', keyHint: 'M', color: '#f59e0b' },
+  { midi: 51, name: '史诗铁砧撞击 Epic Anvil', shortName: '史诗铁砧', keyHint: ',', color: '#71717a' },
+];
+
 export function getDrumPadsForInstrument(instrument?: InstrumentId): DrumPadSpec[] {
   switch (instrument) {
     case 'tanggu':
@@ -1976,6 +2061,8 @@ export function getDrumPadsForInstrument(instrument?: InstrumentId): DrumPadSpec
       return DRUM_LOFI_VINYL_PADS;
     case 'drum_orchestral_taiko':
       return DRUM_ORCHESTRAL_TAIKO_PADS;
+    case 'chinese_war_drums':
+      return CHINESE_WAR_DRUMS_PADS;
     default:
       return DRUM_KIT_PADS;
   }

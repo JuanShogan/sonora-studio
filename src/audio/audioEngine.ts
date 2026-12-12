@@ -567,14 +567,14 @@ class SonoraAudioEngine {
                 [48, 0.44],
                 [49, 0.56],
               ]
-            : instrument === 'drum_orchestral_taiko'
+            : instrument === 'drum_orchestral_taiko' || instrument === 'chinese_war_drums'
               ? [
                   [36, 0],
-                  [42, 0.16],
-                  [38, 0.32],
-                  [45, 0.48],
-                  [36, 0.62],
-                  [49, 0.78],
+                  [45, 0.15],
+                  [38, 0.3],
+                  [48, 0.45],
+                  [36, 0.6],
+                  [49, 0.76],
                 ]
               : [
                   [36, 0],
@@ -604,6 +604,7 @@ class SonoraAudioEngine {
       instrument === 'analog_string_machine' ||
       instrument === 'choir_pad' ||
       instrument === 'choir_aah' ||
+      instrument === 'epic_choir' ||
       instrument === 'vocal_oh_pad' ||
       instrument === 'synth_pad' ||
       instrument === 'synth_warm_pad' ||
@@ -648,12 +649,18 @@ class SonoraAudioEngine {
       instrument === 'synth_moog_bass' ||
       instrument === 'synth_reese_bass' ||
       instrument === 'synth_acid_bass' ||
+      instrument === 'hybrid_epic_bass' ||
+      instrument === 'cinematic_braam' ||
+      instrument === 'war_horn' ||
       instrument === 'sub_drone' ||
       instrument === 'tuba'
     ) {
-      demoNotes = [36, 43, 46, 48];
-      step = 0.14;
-      noteDur = 0.34;
+      demoNotes =
+        instrument === 'cinematic_braam' || instrument === 'war_horn'
+          ? [38, 45, 38]
+          : [36, 43, 46, 48];
+      step = instrument === 'cinematic_braam' || instrument === 'war_horn' ? 0.45 : 0.14;
+      noteDur = instrument === 'cinematic_braam' || instrument === 'war_horn' ? 0.9 : 0.34;
     } else if (instrument === 'timpani') {
       demoNotes = [43, 43, 48, 55];
       step = 0.18;
@@ -692,6 +699,7 @@ class SonoraAudioEngine {
       instrument === 'pipa' ||
       instrument === 'yangqin' ||
       instrument === 'erhu' ||
+      instrument === 'jinghu' ||
       instrument === 'suona' ||
       instrument === 'sheng' ||
       instrument === 'bianzhong'

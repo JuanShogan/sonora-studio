@@ -255,6 +255,13 @@ const REVERB_MAP: Record<InstrumentId, number> = {
   drum_jazz_brush: 0.2,
   drum_lofi_vinyl: 0.18,
   drum_orchestral_taiko: 0.34,
+  // ===== Epic Chinese Symphonic & Cinematic Timbres (6) =====
+  jinghu: 0.44,
+  war_horn: 0.56,
+  cinematic_braam: 0.48,
+  epic_choir: 0.58,
+  hybrid_epic_bass: 0.16,
+  chinese_war_drums: 0.44,
 };
 
 function createTrackOutput(
@@ -335,7 +342,8 @@ export function scheduleInstrumentNote(
     instrument === 'drum_edm_909' ||
     instrument === 'drum_jazz_brush' ||
     instrument === 'drum_lofi_vinyl' ||
-    instrument === 'drum_orchestral_taiko'
+    instrument === 'drum_orchestral_taiko' ||
+    instrument === 'chinese_war_drums'
   ) {
     triggerPercussionVoice(ctx, instrument, midi, t, vel, trackOut, getNoiseBuffer(ctx));
     return { stop: () => {} };
@@ -1925,7 +1933,7 @@ export function scheduleInstrumentNote(
       const f2 = ctx.createBiquadFilter();
       f2.type = 'peaking';
       f2.frequency.value = isSuona
-        ? 2650
+        ? 3050
         : isBagpipes
           ? 2550
           : isHarmonica
@@ -1973,7 +1981,7 @@ export function scheduleInstrumentNote(
       const vibG = ctx.createGain();
       vibG.gain.setValueAtTime(0, t);
       vibG.gain.linearRampToValueAtTime(
-        isBagpipes ? 2 : isSheng ? 5 : isBassoon ? 8 : isSuona ? 22 : isSax || isHarmonica ? 19 : 12,
+        isBagpipes ? 2 : isSheng ? 5 : isBassoon ? 8 : isSuona ? 28 : isSax || isHarmonica ? 19 : 12,
         t + Math.min(0.28, dur * 0.45 + 0.1)
       );
       vib.connect(vibG);
@@ -1984,10 +1992,18 @@ export function scheduleInstrumentNote(
 
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(vel * (isSuona || isBagpipes ? 0.34 : isSax || isBassoon ? 0.44 : 0.38), t + Math.min(attack, dur * 0.4));
+      env.gain.linearRampToValueAtTime(vel * (isSuona ? 0.38 : isBagpipes ? 0.34 : isSax || isBassoon ? 0.44 : 0.38), t + Math.min(attack, dur * 0.4));
       env.gain.setTargetAtTime(0.0001, t + dur, release / 3.2);
 
-      mix.connect(f1);
+      if (isSuona) {
+        const reedDrive = ctx.createWaveShaper();
+        reedDrive.curve = getSoftDriveCurve(1.85);
+        reedDrive.oversample = '2x';
+        mix.connect(reedDrive);
+        reedDrive.connect(f1);
+      } else {
+        mix.connect(f1);
+      }
       f1.connect(f2);
       f2.connect(lp);
       lp.connect(env);
@@ -2079,6 +2095,13 @@ export function scheduleInstrumentNote(
         hp.connect(bell);
         bell.connect(air);
         air.connect(env);
+      } else if (isSection && vel > 0.68) {
+        // Fortissimo brass section harmonic brassiness bloom
+        const brassDrive = ctx.createWaveShaper();
+        brassDrive.curve = getSoftDriveCurve(1.25);
+        lp.connect(brassDrive);
+        brassDrive.connect(bell);
+        bell.connect(env);
       } else {
         lp.connect(bell);
         bell.connect(env);
@@ -4177,6 +4200,418 @@ export function scheduleInstrumentNote(
       o1.stop(tailEnd);
       o2.stop(tailEnd);
       registerStop(env.gain, [o1, o2], release);
+      break;
+    }
+
+    case 'jinghu': {
+      // 戏曲京胡：高穿透竹筒蛇皮高音擦弦 + 浓烈戏曲滑音与哭腔大颤音
+      const attack = 0.068;
+      const release = 0.26;
+      const tailEnd = t + dur + release + 0.16;
+
+      const osc1 = ctx.createOscillator();
+      osc1.type = 'sawtooth';
+      osc1.frequency.setValueAtTime(freq * 0.945, t);
+      osc1.frequency.exponentialRampToValueAtTime(freq, t + Math.min(0.085, dur * 0.35));
+
+      const osc2 = ctx.createOscillator();
+      osc2.type = 'sawtooth';
+      osc2.frequency.setValueAtTime(freq * 1.89, t);
+      osc2.frequency.exponentialRampToValueAtTime(freq * 2, t + Math.min(0.085, dur * 0.35));
+      osc2.detune.setValueAtTime(4, t);
+
+      const vib = ctx.createOscillator();
+      vib.frequency.value = 6.35;
+      const vibG = ctx.createGain();
+      vibG.gain.setValueAtTime(0, t);
+      vibG.gain.linearRampToValueAtTime(36, t + Math.min(0.28, dur * 0.42 + 0.09));
+      vib.connect(vibG);
+      vibG.connect(osc1.detune);
+      vibG.connect(osc2.detune);
+
+      const mix = ctx.createGain();
+      const g2 = ctx.createGain();
+      g2.gain.value = 0.32;
+      osc1.connect(mix);
+      osc2.connect(g2);
+      g2.connect(mix);
+
+      const drive = ctx.createWaveShaper();
+      drive.curve = getSoftDriveCurve(1.4);
+
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 280;
+
+      const bamboo1 = ctx.createBiquadFilter();
+      bamboo1.type = 'peaking';
+      bamboo1.frequency.value = 1950;
+      bamboo1.Q.value = 3.5;
+      bamboo1.gain.value = 11;
+
+      const bamboo2 = ctx.createBiquadFilter();
+      bamboo2.type = 'peaking';
+      bamboo2.frequency.value = 3250;
+      bamboo2.Q.value = 3.0;
+      bamboo2.gain.value = 7.5;
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 6200;
+      lp.Q.value = 1.1;
+
+      const bow = ctx.createBufferSource();
+      bow.buffer = getNoiseBuffer(ctx);
+      bow.loop = true;
+      const bowBp = ctx.createBiquadFilter();
+      bowBp.type = 'bandpass';
+      bowBp.frequency.value = 3300;
+      bowBp.Q.value = 2.1;
+      const bowGain = ctx.createGain();
+      bowGain.gain.value = 0.06;
+      bow.connect(bowBp);
+      bowBp.connect(bowGain);
+      bowGain.connect(lp);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.34, t + Math.min(attack, dur * 0.45));
+      env.gain.setValueAtTime(vel * 0.31, t + Math.max(0.02, dur - 0.04));
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3.2);
+
+      mix.connect(drive);
+      drive.connect(hp);
+      hp.connect(bamboo1);
+      bamboo1.connect(bamboo2);
+      bamboo2.connect(lp);
+      lp.connect(env);
+      env.connect(trackOut);
+
+      osc1.start(t);
+      osc2.start(t);
+      vib.start(t);
+      bow.start(t);
+      osc1.stop(tailEnd);
+      osc2.stop(tailEnd);
+      vib.stop(tailEnd);
+      bow.stop(tailEnd);
+      registerStop(env.gain, [osc1, osc2, vib, bow], release);
+      break;
+    }
+
+    case 'war_horn': {
+      // 远古战角：深沉苍凉低音号角 + 远山风啸泛音 + 缓慢压迫起音
+      const attack = Math.min(0.42, dur * 0.38 + 0.08);
+      const release = 0.72;
+      const tailEnd = t + dur + release + 0.2;
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = 1.6;
+      lp.frequency.setValueAtTime(Math.max(160, freq * 1.4), t);
+      lp.frequency.exponentialRampToValueAtTime(Math.min(1850, freq * (4.4 + vel * 2.8)), t + attack + 0.15);
+      lp.frequency.exponentialRampToValueAtTime(Math.max(240, freq * 2.8), t + dur);
+
+      const form1 = ctx.createBiquadFilter();
+      form1.type = 'peaking';
+      form1.frequency.value = 320;
+      form1.Q.value = 1.8;
+      form1.gain.value = 6.5;
+
+      const form2 = ctx.createBiquadFilter();
+      form2.type = 'peaking';
+      form2.frequency.value = 880;
+      form2.Q.value = 2.0;
+      form2.gain.value = 5.0;
+
+      const drive = ctx.createWaveShaper();
+      drive.curve = getSoftDriveCurve(1.6);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.42, t + attack);
+      env.gain.setTargetAtTime(vel * 0.36, t + attack, 0.5);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3.0);
+
+      lp.connect(drive);
+      drive.connect(form1);
+      form1.connect(form2);
+      form2.connect(env);
+      env.connect(trackOut);
+
+      const nodes: AudioScheduledSourceNode[] = [];
+      [-11, 0, 12].forEach((cents) => {
+        const o = ctx.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(freq * 0.985, t);
+        o.frequency.exponentialRampToValueAtTime(freq, t + Math.min(0.18, dur * 0.3));
+        o.detune.setValueAtTime(cents, t);
+        o.connect(lp);
+        o.start(t);
+        o.stop(tailEnd);
+        nodes.push(o);
+      });
+
+      const sub = ctx.createOscillator();
+      sub.type = 'triangle';
+      sub.frequency.setValueAtTime(freq * 0.5, t);
+      const sg = ctx.createGain();
+      sg.gain.value = 0.46;
+      sub.connect(sg);
+      sg.connect(lp);
+      sub.start(t);
+      sub.stop(tailEnd);
+      nodes.push(sub);
+
+      const wind = ctx.createBufferSource();
+      wind.buffer = getNoiseBuffer(ctx);
+      wind.loop = true;
+      const wbp = ctx.createBiquadFilter();
+      wbp.type = 'bandpass';
+      wbp.frequency.value = 620;
+      wbp.Q.value = 1.4;
+      const wg = ctx.createGain();
+      wg.gain.value = 0.085;
+      wind.connect(wbp);
+      wbp.connect(wg);
+      wg.connect(env);
+      wind.start(t);
+      wind.stop(tailEnd);
+      nodes.push(wind);
+
+      registerStop(env.gain, nodes, release);
+      break;
+    }
+
+    case 'cinematic_braam': {
+      // 电影史诗铜管重击 Braam：多路低音铜管饱和咆哮 + 震胸亚低频冲击
+      const attack = 0.042;
+      const release = 0.78;
+      const tailEnd = t + dur + release + 0.25;
+
+      const mix = ctx.createGain();
+      const drive = ctx.createWaveShaper();
+      drive.curve = getSoftDriveCurve(3.4);
+      drive.oversample = '2x';
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = 2.2;
+      const peakCut = Math.min(3400, freq * (10 + vel * 7) + 650);
+      lp.frequency.setValueAtTime(Math.max(180, freq * 2.0), t);
+      lp.frequency.exponentialRampToValueAtTime(peakCut, t + 0.065);
+      lp.frequency.exponentialRampToValueAtTime(Math.max(260, freq * 3.6), t + Math.min(dur, 0.85));
+
+      const punch = ctx.createBiquadFilter();
+      punch.type = 'peaking';
+      punch.frequency.value = 480;
+      punch.Q.value = 1.4;
+      punch.gain.value = 5.5;
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.46, t + attack);
+      env.gain.setTargetAtTime(vel * 0.36, t + attack + 0.08, 0.45);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3.0);
+
+      mix.connect(drive);
+      drive.connect(lp);
+      lp.connect(punch);
+      punch.connect(env);
+      env.connect(trackOut);
+
+      const nodes: AudioScheduledSourceNode[] = [];
+      [-15, -5, 6, 15].forEach((cents) => {
+        const o = ctx.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(freq, t);
+        o.detune.setValueAtTime(cents, t);
+        const og = ctx.createGain();
+        og.gain.value = 0.28;
+        o.connect(og);
+        og.connect(mix);
+        o.start(t);
+        o.stop(tailEnd);
+        nodes.push(o);
+      });
+
+      // Sub octave growl + clean chest-thump sine
+      const subSaw = ctx.createOscillator();
+      subSaw.type = 'sawtooth';
+      subSaw.frequency.setValueAtTime(Math.max(27.5, freq * 0.5), t);
+      const subSawG = ctx.createGain();
+      subSawG.gain.value = 0.38;
+      subSaw.connect(subSawG);
+      subSawG.connect(mix);
+      subSaw.start(t);
+      subSaw.stop(tailEnd);
+      nodes.push(subSaw);
+
+      const subSine = ctx.createOscillator();
+      subSine.type = 'sine';
+      subSine.frequency.setValueAtTime(freq >= 55 ? freq * 0.5 : freq, t);
+      const subSineG = ctx.createGain();
+      subSineG.gain.value = 0.52;
+      subSine.connect(subSineG);
+      subSineG.connect(env);
+      subSine.start(t);
+      subSine.stop(tailEnd);
+      nodes.push(subSine);
+
+      registerStop(env.gain, nodes, release);
+      break;
+    }
+
+    case 'epic_choir': {
+      // 史诗战歌大合唱：6 声部宏大混声齐唱 + 强胸腔 O-Ah 共振峰
+      const attack = Math.min(0.22, dur * 0.32 + 0.06);
+      const release = 0.78;
+      const tailEnd = t + dur + release + 0.22;
+
+      const srcBus = ctx.createGain();
+      const formantDefs: [number, number, number][] = [
+        [540, 3.2, 0.56],
+        [1180, 3.6, 0.42],
+        [2680, 4.0, 0.24],
+      ];
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.34, t + attack);
+      env.gain.setTargetAtTime(vel * 0.29, t + attack + 0.1, 0.55);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3.0);
+      env.connect(trackOut);
+
+      formantDefs.forEach(([hz, q, gain]) => {
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = hz;
+        bp.Q.value = q;
+        const g = ctx.createGain();
+        g.gain.value = gain;
+        srcBus.connect(bp);
+        bp.connect(g);
+        g.connect(env);
+      });
+
+      const bodyLp = ctx.createBiquadFilter();
+      bodyLp.type = 'lowpass';
+      bodyLp.frequency.value = 900;
+      const bodyG = ctx.createGain();
+      bodyG.gain.value = 0.26;
+      srcBus.connect(bodyLp);
+      bodyLp.connect(bodyG);
+      bodyG.connect(env);
+
+      const nodes: AudioScheduledSourceNode[] = [];
+      const vib = ctx.createOscillator();
+      vib.frequency.value = 5.1;
+      const vibG = ctx.createGain();
+      vibG.gain.value = 8;
+      vib.connect(vibG);
+      vib.start(t);
+      vib.stop(tailEnd);
+      nodes.push(vib);
+
+      [
+        { mult: 1, cents: -14, amp: 0.22 },
+        { mult: 1, cents: -5, amp: 0.25 },
+        { mult: 1, cents: 5, amp: 0.25 },
+        { mult: 1, cents: 14, amp: 0.22 },
+        { mult: 0.5, cents: -6, amp: 0.16 },
+        { mult: 2, cents: 7, amp: 0.12 },
+      ].forEach(({ mult, cents, amp }) => {
+        const o = ctx.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(freq * mult, t);
+        o.detune.setValueAtTime(cents, t);
+        vibG.connect(o.detune);
+        const og = ctx.createGain();
+        og.gain.value = amp;
+        o.connect(og);
+        og.connect(srcBus);
+        o.start(t);
+        o.stop(tailEnd);
+        nodes.push(o);
+      });
+
+      const breath = ctx.createBufferSource();
+      breath.buffer = getNoiseBuffer(ctx);
+      breath.loop = true;
+      const bbp = ctx.createBiquadFilter();
+      bbp.type = 'bandpass';
+      bbp.frequency.value = 1850;
+      bbp.Q.value = 1.2;
+      const bg = ctx.createGain();
+      bg.gain.value = 0.04;
+      breath.connect(bbp);
+      bbp.connect(bg);
+      bg.connect(env);
+      breath.start(t);
+      breath.stop(tailEnd);
+      nodes.push(breath);
+
+      registerStop(env.gain, nodes, release);
+      break;
+    }
+
+    case 'hybrid_epic_bass': {
+      // 史诗工业重低音脉冲：紧凑饱和锯齿方波 + 亚低音锁定
+      const release = 0.2;
+      const tailEnd = t + dur + release + 0.1;
+
+      const mix = ctx.createGain();
+      const drive = ctx.createWaveShaper();
+      drive.curve = getSoftDriveCurve(2.4);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = 2.4;
+      lp.frequency.setValueAtTime(Math.min(3200, freq * (9 + vel * 6)), t);
+      lp.frequency.exponentialRampToValueAtTime(Math.max(190, freq * 2.8), t + Math.min(0.14, dur * 0.75));
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(vel * 0.48, t + 0.01);
+      env.gain.exponentialRampToValueAtTime(vel * 0.34, t + Math.min(0.16, dur * 0.65));
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3.2);
+
+      mix.connect(drive);
+      drive.connect(lp);
+      lp.connect(env);
+      env.connect(trackOut);
+
+      const o1 = ctx.createOscillator();
+      o1.type = 'sawtooth';
+      o1.frequency.setValueAtTime(freq, t);
+      o1.detune.setValueAtTime(-7, t);
+
+      const o2 = ctx.createOscillator();
+      o2.type = 'square';
+      o2.frequency.setValueAtTime(freq, t);
+      o2.detune.setValueAtTime(7, t);
+      const g2 = ctx.createGain();
+      g2.gain.value = 0.55;
+
+      const sub = ctx.createOscillator();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(freq >= 65 ? freq * 0.5 : freq, t);
+      const sg = ctx.createGain();
+      sg.gain.value = 0.58;
+
+      o1.connect(mix);
+      o2.connect(g2);
+      g2.connect(mix);
+      sub.connect(sg);
+      sg.connect(env);
+
+      o1.start(t);
+      o2.start(t);
+      sub.start(t);
+      o1.stop(tailEnd);
+      o2.stop(tailEnd);
+      sub.stop(tailEnd);
+      registerStop(env.gain, [o1, o2, sub], release);
       break;
     }
   }

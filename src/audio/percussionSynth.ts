@@ -6,7 +6,8 @@ export type PercussionInstrumentId =
   | 'drum_edm_909'
   | 'drum_jazz_brush'
   | 'drum_lofi_vinyl'
-  | 'drum_orchestral_taiko';
+  | 'drum_orchestral_taiko'
+  | 'chinese_war_drums';
 
 function triggerPitchBody(
   ctx: BaseAudioContext,
@@ -543,6 +544,103 @@ export function triggerPercussionVoice(
       return;
     }
     triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', 3200, 0.75, 0.005, 0.75, vel * 0.28);
+    return;
+  }
+
+  // ===== Chinese Epic War Drums & Giant Gong (国风史诗战鼓大锣) =====
+  if (instrument === 'chinese_war_drums') {
+    if (midi <= 36) {
+      // 巨型大堂战鼓：震胸亚低频 + 巨型牛皮鼓腔 + 沉重木槌冲击瞬态
+      triggerPitchBody(ctx, out, t, 118, 37, 0.16, 0.92, vel * 0.98, 'sine');
+      triggerPitchBody(ctx, out, t, 172, 74, 0.11, 0.56, vel * 0.54, 'triangle', 460);
+      triggerPitchBody(ctx, out, t + 0.008, 92, 48, 0.14, 0.72, vel * 0.42, 'sine');
+      triggerFilteredNoise(ctx, out, noiseBuf, t, 'lowpass', 680, 1.0, 0.002, 0.09, vel * 0.44);
+      return;
+    }
+    if (midi === 37 || midi === 38 || midi === 39 || midi === 40) {
+      // 千军齐敲双槌战鼓合奏：3 声部微时差滚击 + 鼓面爆裂冲击
+      [0, 0.015, 0.031].forEach((off, idx) => {
+        const s = idx === 0 ? 0.72 : idx === 1 ? 1.0 : 0.64;
+        triggerPitchBody(ctx, out, t + off, 185 - idx * 14, 92 - idx * 8, 0.075, 0.34, vel * 0.56 * s, 'triangle', 720);
+        triggerFilteredNoise(ctx, out, noiseBuf, t + off, 'bandpass', 1850 + idx * 240, 0.85, 0.002, 0.24, vel * 0.46 * s);
+      });
+      return;
+    }
+    if (midi === 42 || midi === 44) {
+      // 戏曲硬木梆子
+      [1680, 2340, 3120].forEach((f, idx) => {
+        const o = ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.value = f;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(vel * (idx === 0 ? 0.45 : idx === 1 ? 0.28 : 0.14), t);
+        g.gain.exponentialRampToValueAtTime(0.0008, t + 0.055);
+        o.connect(g);
+        g.connect(out);
+        o.start(t);
+        o.stop(t + 0.065);
+      });
+      return;
+    }
+    if (midi === 46) {
+      // 戏曲大铙 / 炸裂大镲：厚重金属冲击 + 长尾高频颤音
+      const metalPartials = [520, 785, 1190, 1680, 2410, 3380];
+      metalPartials.forEach((f, idx) => {
+        triggerPitchBody(ctx, out, t, f * 1.02, f * 0.99, 0.28, 1.05, vel * (0.14 / (idx * 0.35 + 1)), 'square', 4600);
+      });
+      triggerFilteredNoise(ctx, out, noiseBuf, t, 'highpass', 2400, 0.75, 0.006, 1.15, vel * 0.42);
+      return;
+    }
+    if (midi === 41 || midi === 43 || midi === 45 || midi === 47 || midi === 48 || midi === 50) {
+      if (midi >= 48) {
+        // 高音排鼓 / 击边滚奏
+        triggerPitchBody(ctx, out, t, 265, 138, 0.06, 0.24, vel * 0.72, 'triangle', 1100);
+        triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', 2200, 1.4, 0.002, 0.065, vel * 0.34);
+      } else {
+        // 低音排鼓连打
+        triggerPitchBody(ctx, out, t, 152, 82, 0.08, 0.38, vel * 0.84, 'sine');
+        triggerPitchBody(ctx, out, t, 228, 124, 0.06, 0.22, vel * 0.34, 'triangle', 580);
+        triggerFilteredNoise(ctx, out, noiseBuf, t, 'lowpass', 950, 1.1, 0.002, 0.055, vel * 0.26);
+      }
+      return;
+    }
+    if (midi === 51) {
+      // 史诗铁砧 / 刀剑金石撞击 (Epic Anvil)
+      [880, 1435, 2190, 3360, 4820].forEach((f, idx) => {
+        const o = ctx.createOscillator();
+        o.type = idx % 2 === 0 ? 'square' : 'triangle';
+        o.frequency.value = f;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(vel * (0.24 / (idx * 0.45 + 1)), t + 0.002);
+        g.gain.exponentialRampToValueAtTime(0.0008, t + (0.62 - idx * 0.07));
+        o.connect(g);
+        g.connect(out);
+        o.start(t);
+        o.stop(t + 0.68);
+      });
+      triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', 3600, 1.2, 0.001, 0.14, vel * 0.32);
+      return;
+    }
+    // 巨型响铜大锣 (49)：初击 + 0.16s 金属膨胀散射 + 2.6s 轰鸣长尾
+    const gongPartials = [84, 129, 198, 286, 412, 594, 835, 1180];
+    gongPartials.forEach((f, idx) => {
+      const o = ctx.createOscillator();
+      o.type = idx % 2 === 0 ? 'triangle' : 'sine';
+      o.frequency.setValueAtTime(f * 1.025, t);
+      o.frequency.exponentialRampToValueAtTime(f * 0.982, t + 0.48);
+      const g = ctx.createGain();
+      const peak = vel * (0.24 / (idx * 0.48 + 1));
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(peak * 0.72, t + 0.014);
+      g.gain.linearRampToValueAtTime(peak, t + 0.18);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + 2.6);
+      o.connect(g);
+      g.connect(out);
+      o.start(t);
+      o.stop(t + 2.7);
+    });
+    triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', 1650, 0.65, 0.06, 1.85, vel * 0.28);
     return;
   }
 

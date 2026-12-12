@@ -1640,6 +1640,83 @@ const PROTOTYPES: AcousticPrototype[] = [
     nichePenalty: 0.18,
     reason: '极缓纯净次低频持续承托，匹配次低频铺底',
   },
+  // ===== Epic Chinese Symphonic & Cinematic Timbres (5 melodic) =====
+  {
+    id: 'jinghu',
+    roles: ['melody'],
+    midiRange: [62, 96],
+    centroid: 0.78,
+    rolloff: 0.84,
+    flatness: 0.24,
+    attack: 0.34,
+    sustain: 0.78,
+    upperHarm: 0.88,
+    oddBias: 0.54,
+    vibrato: 0.86,
+    folkOnly: true,
+    nichePenalty: 0.1,
+    reason: '极高穿透竹筒蛇皮擦弦与浓烈戏曲哭腔揉弦，匹配戏曲京胡',
+  },
+  {
+    id: 'war_horn',
+    roles: ['melody', 'harmony', 'bass'],
+    midiRange: [26, 60],
+    centroid: 0.2,
+    rolloff: 0.24,
+    flatness: 0.24,
+    attack: 0.14,
+    sustain: 0.92,
+    upperHarm: 0.42,
+    oddBias: 0.52,
+    vibrato: 0.12,
+    nichePenalty: 0.14,
+    reason: '深沉辽阔的低音号角与战场风啸泛音，匹配远古战角',
+  },
+  {
+    id: 'cinematic_braam',
+    roles: ['harmony', 'bass'],
+    midiRange: [21, 56],
+    centroid: 0.32,
+    rolloff: 0.44,
+    flatness: 0.38,
+    attack: 0.62,
+    sustain: 0.88,
+    upperHarm: 0.76,
+    oddBias: 0.52,
+    vibrato: 0.06,
+    nichePenalty: 0.14,
+    reason: '排山倒海的低频铜管饱和咆哮与震胸亚低频冲击，匹配史诗铜管重击 Braam',
+  },
+  {
+    id: 'epic_choir',
+    roles: ['harmony'],
+    midiRange: [38, 84],
+    centroid: 0.44,
+    rolloff: 0.5,
+    flatness: 0.3,
+    attack: 0.2,
+    sustain: 0.92,
+    upperHarm: 0.62,
+    oddBias: 0.5,
+    vibrato: 0.3,
+    nichePenalty: 0.12,
+    reason: '宏大厚重交响混声齐唱与宽广胸腔共振峰，匹配史诗战歌大合唱',
+  },
+  {
+    id: 'hybrid_epic_bass',
+    roles: ['bass'],
+    midiRange: [24, 54],
+    centroid: 0.34,
+    rolloff: 0.42,
+    flatness: 0.3,
+    attack: 0.78,
+    sustain: 0.74,
+    upperHarm: 0.72,
+    oddBias: 0.58,
+    vibrato: 0.06,
+    nichePenalty: 0.12,
+    reason: '紧致饱和工业脉冲与锁定亚低频能量，匹配史诗工业重低音',
+  },
 
   // ===== Chinese Folk (boosted when pentatonicRatio is high) (14) =====
   {
@@ -2625,7 +2702,16 @@ const ORCHESTRAL_LEADS = new Set<InstrumentId>([
   'brass_section',
   'choir_pad',
   'choir_aah',
+  'epic_choir',
+  'war_horn',
+  'cinematic_braam',
   'timpani',
+]);
+const CHINESE_WAR_LEADS = new Set<InstrumentId>([
+  'suona',
+  'jinghu',
+  'war_horn',
+  'cinematic_braam',
 ]);
 const EDM_LEADS = new Set<InstrumentId>([
   'synth_lead',
@@ -2669,6 +2755,18 @@ export function matchDrumKitInstrument(features: DrumTimbreFeatures): Instrument
   const lofiDark = features.lofiDarkRatio ?? 0;
   const epicBoom = features.epicLowBoomRatio ?? 0;
   const lead = features.leadHint;
+
+  if (
+    features.subKickTailRatio < 0.56 &&
+    ((lead !== undefined && CHINESE_WAR_LEADS.has(lead) && epicBoom >= 0.45) ||
+      (features.pentatonicRatio >= 0.72 && epicBoom >= 0.58))
+  ) {
+    return {
+      instrument: 'chinese_war_drums',
+      reason: '检测到厚重战鼓震荡与国风史诗高动态打击，匹配国风史诗战鼓大锣',
+      alternatives: ['drum_orchestral_taiko', 'tanggu', 'drum_kit'],
+    };
+  }
 
   if (features.pentatonicRatio >= 0.87 && features.subKickTailRatio < 0.45) {
     return {
