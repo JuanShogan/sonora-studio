@@ -1717,6 +1717,67 @@ const PROTOTYPES: AcousticPrototype[] = [
     nichePenalty: 0.12,
     reason: '紧致饱和工业脉冲与锁定亚低频能量，匹配史诗工业重低音',
   },
+  // ===== Modern Warfare Middle Eastern & Tactical Industrial Timbres (4 melodic) =====
+  {
+    id: 'kamancheh',
+    roles: ['melody'],
+    midiRange: [55, 96],
+    centroid: 0.64,
+    rolloff: 0.72,
+    flatness: 0.24,
+    attack: 0.3,
+    sustain: 0.78,
+    upperHarm: 0.76,
+    oddBias: 0.52,
+    vibrato: 0.8,
+    nichePenalty: 0.12,
+    reason: '沙哑幽怨的中东球形琴筒擦弦与微音滑奏，匹配中东卡曼查拉弦',
+  },
+  {
+    id: 'mizmar',
+    roles: ['melody'],
+    midiRange: [57, 94],
+    centroid: 0.7,
+    rolloff: 0.78,
+    flatness: 0.28,
+    attack: 0.42,
+    sustain: 0.82,
+    upperHarm: 0.86,
+    oddBias: 0.52,
+    vibrato: 0.64,
+    nichePenalty: 0.12,
+    reason: '苍凉狂野的中东双簧管嘶鸣与浓烈气颤共振峰，匹配中东战地双簧管',
+  },
+  {
+    id: 'electric_cello',
+    roles: ['melody', 'harmony', 'bass'],
+    midiRange: [33, 76],
+    centroid: 0.42,
+    rolloff: 0.54,
+    flatness: 0.34,
+    attack: 0.44,
+    sustain: 0.8,
+    upperHarm: 0.76,
+    oddBias: 0.54,
+    vibrato: 0.34,
+    nichePenalty: 0.1,
+    reason: '暗黑过载弓弦颗粒与浑厚大提琴低频，匹配侵略性失真电大提琴',
+  },
+  {
+    id: 'tactical_pulse_synth',
+    roles: ['harmony', 'bass'],
+    midiRange: [26, 74],
+    centroid: 0.46,
+    rolloff: 0.54,
+    flatness: 0.28,
+    attack: 0.84,
+    sustain: 0.48,
+    upperHarm: 0.7,
+    oddBias: 0.62,
+    vibrato: 0.04,
+    nichePenalty: 0.12,
+    reason: '冷峻紧绷的高共振电子脉冲包络，匹配战术工业脉冲合成器',
+  },
 
   // ===== Chinese Folk (boosted when pentatonicRatio is high) (14) =====
   {
@@ -2711,7 +2772,14 @@ const CHINESE_WAR_LEADS = new Set<InstrumentId>([
   'suona',
   'jinghu',
   'war_horn',
+]);
+const INDUSTRIAL_WAR_LEADS = new Set<InstrumentId>([
+  'kamancheh',
+  'mizmar',
+  'electric_cello',
+  'tactical_pulse_synth',
   'cinematic_braam',
+  'hybrid_epic_bass',
 ]);
 const EDM_LEADS = new Set<InstrumentId>([
   'synth_lead',
@@ -2755,6 +2823,19 @@ export function matchDrumKitInstrument(features: DrumTimbreFeatures): Instrument
   const lofiDark = features.lofiDarkRatio ?? 0;
   const epicBoom = features.epicLowBoomRatio ?? 0;
   const lead = features.leadHint;
+
+  if (
+    features.subKickTailRatio < 0.56 &&
+    lead !== undefined &&
+    INDUSTRIAL_WAR_LEADS.has(lead) &&
+    epicBoom >= 0.45
+  ) {
+    return {
+      instrument: 'drum_industrial_war',
+      reason: '检测到厚重战术亚低频冲击与工业军事打击质地，匹配现代战争工业战鼓',
+      alternatives: ['drum_orchestral_taiko', 'drum_kit', 'drum_808'],
+    };
+  }
 
   if (
     features.subKickTailRatio < 0.56 &&

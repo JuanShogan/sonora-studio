@@ -166,7 +166,13 @@ export type InstrumentId =
   | 'cinematic_braam'
   | 'epic_choir'
   | 'hybrid_epic_bass'
-  | 'chinese_war_drums';
+  | 'chinese_war_drums'
+  // ===== Modern Warfare Middle Eastern & Tactical Industrial Timbres (5) =====
+  | 'kamancheh'
+  | 'mizmar'
+  | 'electric_cello'
+  | 'tactical_pulse_synth'
+  | 'drum_industrial_war';
 
 export interface InstrumentDefinition {
   id: InstrumentId;

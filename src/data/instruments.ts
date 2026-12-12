@@ -1928,6 +1928,68 @@ export const INSTRUMENTS: InstrumentDefinition[] = [
     range: [35, 60],
     accentColor: '#991b1b',
   },
+  // ===== Modern Warfare Middle Eastern & Tactical Industrial Timbres (5) =====
+  {
+    id: 'kamancheh',
+    name: '中东卡曼查拉弦',
+    englishName: 'Middle Eastern Kamancheh',
+    category: 'folk',
+    shortLabel: '卡曼查',
+    description: '高加索/波斯球形琴筒擦弦，沙哑幽怨的中东微音滑奏与苍凉战地独奏张力',
+    gmProgram: 110,
+    defaultClef: 'treble',
+    range: [55, 96],
+    accentColor: '#b45309',
+  },
+  {
+    id: 'mizmar',
+    name: '中东战地双簧管',
+    englishName: 'Middle Eastern Mizmar / Zurna',
+    category: 'folk',
+    shortLabel: '中东双簧',
+    description: '穿透荒漠沙尘的狂野中东双簧管嘶鸣，带强烈气息震动与暗黑战地转音',
+    gmProgram: 111,
+    defaultClef: 'treble',
+    range: [57, 94],
+    accentColor: '#c2410c',
+  },
+  {
+    id: 'electric_cello',
+    name: '侵略性失真电大提琴',
+    englishName: 'Aggressive Electric Cello',
+    category: 'modern',
+    shortLabel: '电大提琴',
+    description: '现代动作配乐招牌过载弓弦大提琴，兼具低频压迫感与工业失真锯齿颗粒',
+    gmProgram: 42,
+    defaultClef: 'bass',
+    range: [33, 78],
+    accentColor: '#0f766e',
+  },
+  {
+    id: 'tactical_pulse_synth',
+    name: '战术工业脉冲合成器',
+    englishName: 'Tactical Industrial Synth Pulse',
+    category: 'electronic',
+    shortLabel: '战术脉冲',
+    description: '紧绷冷峻的现代军事电子 16 分脉冲与暗黑滤波扫频，营造高科技战火紧迫感',
+    gmProgram: 81,
+    defaultClef: 'bass',
+    range: [26, 76],
+    accentColor: '#0284c7',
+  },
+  {
+    id: 'drum_industrial_war',
+    name: '现代战争工业战鼓',
+    englishName: 'Modern Warfare Industrial Drums',
+    category: 'electronic',
+    shortLabel: '工业战鼓',
+    description: '战术超低 Sub 冲击、过载工业军鼓、重型战地通鼓、机械金属点与核爆级低频重击',
+    gmProgram: 128,
+    isPercussion: true,
+    defaultClef: 'percussion',
+    range: [35, 60],
+    accentColor: '#27272a',
+  },
 ];
 
 export const INSTRUMENT_MAP: Record<InstrumentId, InstrumentDefinition> = INSTRUMENTS.reduce(
@@ -2045,6 +2107,17 @@ export const CHINESE_WAR_DRUMS_PADS: DrumPadSpec[] = [
   { midi: 51, name: '史诗铁砧撞击 Epic Anvil', shortName: '史诗铁砧', keyHint: ',', color: '#71717a' },
 ];
 
+export const DRUM_INDUSTRIAL_WAR_PADS: DrumPadSpec[] = [
+  { midi: 36, name: '战术超低战鼓 Sub Kick', shortName: '战术底鼓', keyHint: 'Z', color: '#18181b' },
+  { midi: 38, name: '工业过载军鼓 War Snare', shortName: '工业军鼓', keyHint: 'X', color: '#dc2626' },
+  { midi: 42, name: '机械战术击点 Mech Tick', shortName: '机械金属', keyHint: 'C', color: '#52525b' },
+  { midi: 46, name: '撕裂工业噪镲 Trash Hit', shortName: '工业噪镲', keyHint: 'V', color: '#eab308' },
+  { midi: 45, name: '重型战地低鼓 War Tom', shortName: '战地低鼓', keyHint: 'B', color: '#991b1b' },
+  { midi: 48, name: '达布卡高通鼓 Darbuka', shortName: '达布卡鼓', keyHint: 'N', color: '#ea580c' },
+  { midi: 49, name: '核爆级重击 Sub Impact', shortName: '核爆重击', keyHint: 'M', color: '#7f1d1d' },
+  { midi: 51, name: '重钢工业铁砧 Steel Anvil', shortName: '重钢铁砧', keyHint: ',', color: '#0284c7' },
+];
+
 export function getDrumPadsForInstrument(instrument?: InstrumentId): DrumPadSpec[] {
   switch (instrument) {
     case 'tanggu':
@@ -2063,6 +2136,8 @@ export function getDrumPadsForInstrument(instrument?: InstrumentId): DrumPadSpec
       return DRUM_ORCHESTRAL_TAIKO_PADS;
     case 'chinese_war_drums':
       return CHINESE_WAR_DRUMS_PADS;
+    case 'drum_industrial_war':
+      return DRUM_INDUSTRIAL_WAR_PADS;
     default:
       return DRUM_KIT_PADS;
   }

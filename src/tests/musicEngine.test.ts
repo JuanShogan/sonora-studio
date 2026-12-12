@@ -774,28 +774,42 @@ describe('Basic Pitch Neural Activation Decoder & Instant Cache Redecode', () =>
     expect(sparseRes.project.tracks.length).toBe(1);
   });
 
-  it('includes the 10-track 60-bar Chinese epic symphonic replica preset and matches chinese_war_drums', () => {
+  it('includes the 11-track 60-bar Call of Duty: Modern Warfare 4 replica preset and matches war drum kits', () => {
     const epic = PRESET_SCORES.find((p) => p.id === 'preset-epic-chinese-war');
     expect(epic).toBeDefined();
+    expect(epic!.title).toContain('Modern Warfare 4');
     expect(epic!.bpm).toBe(78);
-    expect(epic!.tracks).toHaveLength(10);
+    expect(epic!.tracks).toHaveLength(11);
     expect(epic!.tracks.every((t) => t.notes.length > 0 && Boolean(INSTRUMENT_MAP[t.instrument]))).toBe(true);
-    expect(epic!.tracks.some((t) => t.instrument === 'jinghu')).toBe(true);
-    expect(epic!.tracks.some((t) => t.instrument === 'suona')).toBe(true);
+    expect(epic!.tracks.some((t) => t.instrument === 'kamancheh')).toBe(true);
+    expect(epic!.tracks.some((t) => t.instrument === 'mizmar')).toBe(true);
+    expect(epic!.tracks.some((t) => t.instrument === 'electric_cello')).toBe(true);
+    expect(epic!.tracks.some((t) => t.instrument === 'tactical_pulse_synth')).toBe(true);
     expect(epic!.tracks.some((t) => t.instrument === 'cinematic_braam')).toBe(true);
-    expect(epic!.tracks.some((t) => t.instrument === 'war_horn')).toBe(true);
     expect(epic!.tracks.some((t) => t.instrument === 'epic_choir')).toBe(true);
     expect(epic!.tracks.some((t) => t.instrument === 'hybrid_epic_bass')).toBe(true);
-    expect(epic!.tracks.some((t) => t.instrument === 'chinese_war_drums')).toBe(true);
+    expect(epic!.tracks.some((t) => t.instrument === 'drum_industrial_war')).toBe(true);
 
-    // Also verify MIDI export roundtrip on the 60-bar epic replica preset
+    // Also verify MIDI export roundtrip on the 60-bar Modern Warfare 4 replica preset
     const midiBytes = exportScoreToMidi(epic!);
     expect(midiBytes.length).toBeGreaterThan(2000);
-    const reparsed = parseMidiFile(midiBytes.buffer as ArrayBuffer, 'epic-replica.mid');
+    const reparsed = parseMidiFile(midiBytes.buffer as ArrayBuffer, 'mw4-replica.mid');
     expect(reparsed.bpm).toBe(78);
-    expect(reparsed.tracks.length).toBe(10);
+    expect(reparsed.tracks.length).toBe(11);
 
-    // Drum classifier matches chinese_war_drums on epic Chinese war cues
+    // Drum classifier matches both drum_industrial_war and chinese_war_drums accurately
+    expect(
+      matchDrumKitInstrument({
+        percussiveRatio: 0.46,
+        subKickTailRatio: 0.34,
+        midHandDrumRatio: 0.3,
+        highHatRatio: 0.14,
+        pentatonicRatio: 0.52,
+        epicLowBoomRatio: 0.64,
+        leadHint: 'electric_cello',
+      }).instrument
+    ).toBe('drum_industrial_war');
+
     expect(
       matchDrumKitInstrument({
         percussiveRatio: 0.46,

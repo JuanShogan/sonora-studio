@@ -5,6 +5,7 @@ import {
   CHINESE_WAR_DRUMS_PADS,
   DRUM_808_PADS,
   DRUM_EDM_909_PADS,
+  DRUM_INDUSTRIAL_WAR_PADS,
   DRUM_JAZZ_BRUSH_PADS,
   DRUM_KIT_PADS,
   DRUM_LOFI_VINYL_PADS,
@@ -135,11 +136,17 @@ const EXPANDED_INSTRUMENTS: InstrumentId[] = [
   'epic_choir',
   'hybrid_epic_bass',
   'chinese_war_drums',
+  // 5 Modern Warfare Middle Eastern & tactical industrial timbres
+  'kamancheh',
+  'mizmar',
+  'electric_cello',
+  'tactical_pulse_synth',
+  'drum_industrial_war',
 ];
 
 describe('Instrument catalog integrity', () => {
   it('exposes every instrument through the lookup map', () => {
-    expect(INSTRUMENTS.length).toBe(152);
+    expect(INSTRUMENTS.length).toBe(157);
     expect(Object.keys(INSTRUMENT_MAP)).toHaveLength(INSTRUMENTS.length);
     for (const inst of INSTRUMENTS) {
       expect(INSTRUMENT_MAP[inst.id].name).toBe(inst.name);
@@ -200,6 +207,7 @@ describe('Instrument catalog integrity', () => {
     expect(DRUM_LOFI_VINYL_PADS).toHaveLength(8);
     expect(DRUM_ORCHESTRAL_TAIKO_PADS).toHaveLength(8);
     expect(CHINESE_WAR_DRUMS_PADS).toHaveLength(8);
+    expect(DRUM_INDUSTRIAL_WAR_PADS).toHaveLength(8);
     expect(getDrumPadsForInstrument('drum_kit')).toBe(DRUM_KIT_PADS);
     expect(getDrumPadsForInstrument('tanggu')).toBe(TANGGU_PADS);
     expect(getDrumPadsForInstrument('drum_808')).toBe(DRUM_808_PADS);
@@ -209,7 +217,9 @@ describe('Instrument catalog integrity', () => {
     expect(getDrumPadsForInstrument('drum_lofi_vinyl')).toBe(DRUM_LOFI_VINYL_PADS);
     expect(getDrumPadsForInstrument('drum_orchestral_taiko')).toBe(DRUM_ORCHESTRAL_TAIKO_PADS);
     expect(getDrumPadsForInstrument('chinese_war_drums')).toBe(CHINESE_WAR_DRUMS_PADS);
+    expect(getDrumPadsForInstrument('drum_industrial_war')).toBe(DRUM_INDUSTRIAL_WAR_PADS);
     expect(INSTRUMENT_MAP.chinese_war_drums.isPercussion).toBe(true);
+    expect(INSTRUMENT_MAP.drum_industrial_war.isPercussion).toBe(true);
     expect(INSTRUMENT_MAP.drum_edm_909.isPercussion).toBe(true);
     expect(INSTRUMENT_MAP.drum_jazz_brush.isPercussion).toBe(true);
     expect(INSTRUMENT_MAP.drum_lofi_vinyl.isPercussion).toBe(true);
@@ -250,7 +260,7 @@ describe('Instrument catalog integrity', () => {
   it('registers every non-percussion instrument in the automatic timbre classifier', () => {
     const matchSet = new Set(MATCHABLE_MELODIC_IDS);
     const melodic = INSTRUMENTS.filter((i) => !i.isPercussion);
-    expect(melodic.length).toBe(143);
+    expect(melodic.length).toBe(147);
     for (const inst of melodic) {
       expect(matchSet.has(inst.id)).toBe(true);
     }

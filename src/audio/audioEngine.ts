@@ -567,7 +567,9 @@ class SonoraAudioEngine {
                 [48, 0.44],
                 [49, 0.56],
               ]
-            : instrument === 'drum_orchestral_taiko' || instrument === 'chinese_war_drums'
+            : instrument === 'drum_orchestral_taiko' ||
+                instrument === 'chinese_war_drums' ||
+                instrument === 'drum_industrial_war'
               ? [
                   [36, 0],
                   [45, 0.15],
@@ -650,6 +652,7 @@ class SonoraAudioEngine {
       instrument === 'synth_reese_bass' ||
       instrument === 'synth_acid_bass' ||
       instrument === 'hybrid_epic_bass' ||
+      instrument === 'tactical_pulse_synth' ||
       instrument === 'cinematic_braam' ||
       instrument === 'war_horn' ||
       instrument === 'sub_drone' ||
@@ -667,6 +670,7 @@ class SonoraAudioEngine {
       noteDur = 0.65;
     } else if (
       instrument === 'cello' ||
+      instrument === 'electric_cello' ||
       instrument === 'matouqin' ||
       instrument === 'french_horn' ||
       instrument === 'trombone' ||
@@ -700,7 +704,9 @@ class SonoraAudioEngine {
       instrument === 'yangqin' ||
       instrument === 'erhu' ||
       instrument === 'jinghu' ||
+      instrument === 'kamancheh' ||
       instrument === 'suona' ||
+      instrument === 'mizmar' ||
       instrument === 'sheng' ||
       instrument === 'bianzhong'
     ) {
