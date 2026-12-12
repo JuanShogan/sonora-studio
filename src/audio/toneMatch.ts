@@ -71,20 +71,42 @@ function dbToAmp(db: number) {
 /** 音乐厅卷积混响脉冲响应（与实时引擎完全一致，保证测量与回放同一条声学链） */
 export function createConcertHallImpulse(
   ctx: BaseAudioContext,
-  durationSec = 2.0,
-  decay = 2.6
+  durationSec = 2.2,
+  decay = 2.4
 ): AudioBuffer {
   const rate = ctx.sampleRate;
   const length = Math.floor(rate * durationSec);
   const impulse = ctx.createBuffer(2, length, rate);
+  // Early reflections (ms, gain) simulating a large cinematic scoring stage
+  const earlyTaps: [number, number][] = [
+    [0.014, 0.36],
+    [0.023, -0.28],
+    [0.037, 0.24],
+    [0.052, -0.19],
+    [0.071, 0.15],
+  ];
   for (let ch = 0; ch < 2; ch++) {
     const data = impulse.getChannelData(ch);
-    let lp = 0;
+    let lp1 = 0;
+    let lp2 = 0;
     for (let i = 0; i < length; i++) {
-      const env = Math.pow(1 - i / length, decay);
+      const frac = i / length;
+      const preFade = i < rate * 0.018 ? i / (rate * 0.018) : 1;
+      const env = Math.pow(1 - frac, decay) * preFade;
       const white = Math.random() * 2 - 1;
-      lp = lp * 0.55 + white * 0.45;
-      data[i] = lp * env * 0.55;
+      // Progressive air absorption: tail grows progressively warmer & darker like a real hall
+      const alpha = 0.62 + frac * 0.31;
+      lp1 = lp1 * alpha + white * (1 - alpha);
+      lp2 = lp2 * (alpha * 0.92) + lp1 * (1 - alpha * 0.92);
+      data[i] = lp2 * env * 0.62;
+    }
+    // Inject subtle decorrelated early hall reflections
+    for (let tIdx = 0; tIdx < earlyTaps.length; tIdx++) {
+      const [sec, gain] = earlyTaps[tIdx];
+      const idx = Math.floor((sec + ch * 0.0028) * rate);
+      if (idx > 0 && idx < length) {
+        data[idx] += gain * (ch === 0 ? 1 : -0.92) * 0.42;
+      }
     }
   }
   return impulse;

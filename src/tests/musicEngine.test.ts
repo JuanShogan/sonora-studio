@@ -784,7 +784,8 @@ describe('Basic Pitch Neural Activation Decoder & Instant Cache Redecode', () =>
     expect(epic!.tracks.some((t) => t.instrument === 'kamancheh')).toBe(true);
     expect(epic!.tracks.some((t) => t.instrument === 'mizmar')).toBe(true);
     expect(epic!.tracks.some((t) => t.instrument === 'electric_cello')).toBe(true);
-    expect(epic!.tracks.some((t) => t.instrument === 'tactical_pulse_synth')).toBe(true);
+    expect(epic!.tracks.some((t) => t.instrument === 'dark_pad')).toBe(true);
+    expect(INSTRUMENT_MAP.tactical_pulse_synth).toBeDefined();
     expect(epic!.tracks.some((t) => t.instrument === 'cinematic_braam')).toBe(true);
     expect(epic!.tracks.some((t) => t.instrument === 'epic_choir')).toBe(true);
     expect(epic!.tracks.some((t) => t.instrument === 'hybrid_epic_bass')).toBe(true);

@@ -77,6 +77,27 @@ function getPulse25Wave(ctx: BaseAudioContext): PeriodicWave {
   return getCachedPeriodicWave(ctx, 'pulse25', imag);
 }
 
+function getWarmStringsWave(ctx: BaseAudioContext): PeriodicWave {
+  // Natural bowed orchestral string spectrum: rich warm low harmonics, smooth roll-off eliminating organ buzz
+  return getCachedPeriodicWave(ctx, 'warm_strings', [
+    0, 1.0, 0.68, 0.44, 0.28, 0.18, 0.12, 0.075, 0.048, 0.03, 0.018, 0.011, 0.006,
+  ]);
+}
+
+function getCinemaBrassWave(ctx: BaseAudioContext): PeriodicWave {
+  // Hollywood orchestral French horn / low brass spectrum: muscular 1..5 harmonics, silky upper roll-off
+  return getCachedPeriodicWave(ctx, 'cinema_brass', [
+    0, 1.0, 0.86, 0.64, 0.42, 0.26, 0.15, 0.085, 0.045, 0.022, 0.01,
+  ]);
+}
+
+function getCinematicVocalWave(ctx: BaseAudioContext): PeriodicWave {
+  // Warm glottal pulse wave for expressive lament vocals & symphonic choir (no buzzy sawtooth edge)
+  return getCachedPeriodicWave(ctx, 'cinema_vocal', [
+    0, 1.0, 0.64, 0.36, 0.2, 0.11, 0.06, 0.032, 0.016, 0.008,
+  ]);
+}
+
 function getSoftDriveCurve(amount: number): Float32Array<ArrayBuffer> {
   const cached = distortionCurveCache.get(amount);
   if (cached) return cached;
@@ -263,11 +284,11 @@ const REVERB_MAP: Record<InstrumentId, number> = {
   hybrid_epic_bass: 0.16,
   chinese_war_drums: 0.44,
   // ===== Modern Warfare Middle Eastern & Tactical Industrial Timbres (5) =====
-  kamancheh: 0.48,
-  mizmar: 0.46,
-  electric_cello: 0.34,
-  tactical_pulse_synth: 0.24,
-  drum_industrial_war: 0.38,
+  kamancheh: 0.72,
+  mizmar: 0.62,
+  electric_cello: 0.44,
+  tactical_pulse_synth: 0.34,
+  drum_industrial_war: 0.56,
 };
 
 function createTrackOutput(
@@ -1562,44 +1583,88 @@ export function scheduleInstrumentNote(
 
     case 'string_ensemble':
     case 'chamber_strings': {
-      // Symphonic string section vs intimate Chamber String Quartet
+      // Realistic symphonic scoring-stage string ensemble: warm bowed PeriodicWave + async per-voice vibrato
       const isChamber = instrument === 'chamber_strings';
-      const attack = isChamber ? Math.min(0.16, dur * 0.35 + 0.04) : Math.min(0.28, dur * 0.45 + 0.06);
-      const release = isChamber ? 0.38 : 0.55;
-      const tailEnd = t + dur + release + 0.2;
+      const attack = isChamber ? Math.min(0.18, dur * 0.35 + 0.04) : Math.min(0.36, dur * 0.48 + 0.08);
+      const release = isChamber ? 0.45 : 0.72;
+      const tailEnd = t + dur + release + 0.25;
 
-      const body = ctx.createBiquadFilter();
-      body.type = 'peaking';
-      body.frequency.value = isChamber ? 480 : 410;
-      body.Q.value = 1.2;
-      body.gain.value = 4.2;
+      const bodyLow = ctx.createBiquadFilter();
+      bodyLow.type = 'peaking';
+      bodyLow.frequency.value = isChamber ? 380 : 240;
+      bodyLow.Q.value = 1.1;
+      bodyLow.gain.value = 4.6;
+
+      const bodyMid = ctx.createBiquadFilter();
+      bodyMid.type = 'peaking';
+      bodyMid.frequency.value = isChamber ? 1150 : 620;
+      bodyMid.Q.value = 1.3;
+      bodyMid.gain.value = 2.6;
 
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(Math.min(isChamber ? 5200 : 4400, freq * 5.2 + 800), t);
-      lp.Q.value = 0.7;
+      lp.Q.value = 0.65;
+      const startCut = Math.max(360, freq * 1.9);
+      const swellCut = Math.min(isChamber ? 4200 : 3200, freq * (4.2 + vel * 2.2) + 720);
+      lp.frequency.setValueAtTime(startCut, t);
+      lp.frequency.exponentialRampToValueAtTime(swellCut, t + Math.min(attack * 1.1, dur * 0.6));
 
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(vel * (isChamber ? 0.25 : 0.22), t + attack);
-      env.gain.setTargetAtTime(0.0001, t + dur, release / 3.1);
+      env.gain.linearRampToValueAtTime(vel * (isChamber ? 0.3 : 0.28), t + attack);
+      env.gain.setTargetAtTime(vel * (isChamber ? 0.26 : 0.25), t + attack, 0.4);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3.0);
 
-      body.connect(lp);
+      bodyLow.connect(bodyMid);
+      bodyMid.connect(lp);
       lp.connect(env);
       env.connect(trackOut);
 
-      const detunes = isChamber ? [-6, 0, 7] : [-13, -4.5, 4.5, 13];
-      const oscs = detunes.map((d) => {
+      const wave = getWarmStringsWave(ctx);
+      const voiceSpecs: [number, number, number][] = isChamber
+        ? [[-5, 4.9, 9], [0, 5.4, 11], [6, 4.4, 8]]
+        : [[-11, 4.1, 10], [-4, 4.8, 12], [0, 5.3, 11], [5, 4.5, 12], [12, 5.7, 9]];
+      const nodes: AudioScheduledSourceNode[] = [];
+      voiceSpecs.forEach(([cents, vibHz, vibDepth]) => {
         const o = ctx.createOscillator();
-        o.type = 'sawtooth';
+        o.setPeriodicWave(wave);
         o.frequency.setValueAtTime(freq, t);
-        o.detune.setValueAtTime(d, t);
-        o.connect(body);
+        o.detune.setValueAtTime(cents, t);
+
+        const vib = ctx.createOscillator();
+        vib.frequency.value = vibHz;
+        const vg = ctx.createGain();
+        vg.gain.setValueAtTime(0, t);
+        vg.gain.linearRampToValueAtTime(vibDepth, t + Math.min(0.42, dur * 0.55 + 0.12));
+        vib.connect(vg);
+        vg.connect(o.detune);
+
+        o.connect(bodyLow);
         o.start(t);
+        vib.start(t);
         o.stop(tailEnd);
-        return o;
+        vib.stop(tailEnd);
+        nodes.push(o, vib);
       });
-      registerStop(env.gain, oscs, release);
+
+      // Soft rosin bow air layer for acoustic realism
+      const bow = ctx.createBufferSource();
+      bow.buffer = getNoiseBuffer(ctx);
+      bow.loop = true;
+      const bbp = ctx.createBiquadFilter();
+      bbp.type = 'bandpass';
+      bbp.frequency.value = isChamber ? 2400 : 1850;
+      bbp.Q.value = 1.4;
+      const bg = ctx.createGain();
+      bg.gain.value = 0.022;
+      bow.connect(bbp);
+      bbp.connect(bg);
+      bg.connect(env);
+      bow.start(t);
+      bow.stop(tailEnd);
+      nodes.push(bow);
+
+      registerStop(env.gain, nodes, release);
       break;
     }
 
@@ -2049,19 +2114,19 @@ export function scheduleInstrumentNote(
 
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.Q.value = isSynthBrass ? 2.6 : isTrumpet || isMutedTpt || isSection ? 2.0 : 1.4;
+      lp.Q.value = isSynthBrass ? 2.4 : isSection ? 1.15 : isTrumpet || isMutedTpt ? 1.8 : 1.3;
       const startCut = Math.max(
-        140,
-        freq * (isTuba ? 1.0 : isTrumpet || isMutedTpt || isSection ? 1.6 : isSynthBrass ? 1.3 : 1.15)
+        130,
+        freq * (isTuba ? 1.0 : isSection ? 1.15 : isTrumpet || isMutedTpt ? 1.6 : isSynthBrass ? 1.3 : 1.15)
       );
       const bloomCut = Math.min(
-        isTrumpet || isMutedTpt ? 6200 : isSection || isSynthBrass ? 5200 : isTrombone ? 2300 : isTuba ? 920 : 2400,
-        freq * (isTrumpet || isMutedTpt || isSection || isSynthBrass ? 5.5 + vel * 5.0 : isTuba ? 2.2 + vel * 2.2 : 2.8 + vel * 3.2)
+        isTrumpet || isMutedTpt ? 5400 : isSection ? 2950 : isSynthBrass ? 4400 : isTrombone ? 2250 : isTuba ? 920 : 2150,
+        freq * (isSection ? 3.8 + vel * 3.4 : isTrumpet || isMutedTpt || isSynthBrass ? 5.2 + vel * 4.5 : isTuba ? 2.2 + vel * 2.2 : 2.6 + vel * 2.8)
       );
-      const susCut = Math.max(220, bloomCut * 0.68);
+      const susCut = Math.max(210, bloomCut * 0.72);
       lp.frequency.setValueAtTime(startCut, t);
-      lp.frequency.exponentialRampToValueAtTime(bloomCut, t + Math.min(attack * 1.5, dur * 0.42));
-      lp.frequency.exponentialRampToValueAtTime(susCut, t + Math.min(0.45, dur));
+      lp.frequency.exponentialRampToValueAtTime(bloomCut, t + Math.min(attack * 1.8, dur * 0.45));
+      lp.frequency.exponentialRampToValueAtTime(susCut, t + Math.min(0.55, dur));
 
       const bell = ctx.createBiquadFilter();
       bell.type = 'peaking';
@@ -2070,24 +2135,24 @@ export function scheduleInstrumentNote(
         : isTrumpet
           ? 2100
           : isSection
-            ? 1400
+            ? 560
             : isTrombone
-              ? 640
+              ? 520
               : isTuba
-                ? 210
+                ? 200
                 : isSynthBrass
-                  ? 1200
-                  : 520;
-      bell.Q.value = isMutedTpt ? 3.2 : 1.8;
-      bell.gain.value = isMutedTpt ? 9.0 : isTrumpet ? 6.5 : isSection ? 5.0 : 5.5;
+                  ? 1100
+                  : 460;
+      bell.Q.value = isMutedTpt ? 3.2 : isSection ? 1.2 : 1.7;
+      bell.gain.value = isMutedTpt ? 9.0 : isTrumpet ? 6.0 : isSection ? 4.8 : 5.2;
 
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, t);
       env.gain.linearRampToValueAtTime(
-        vel * (isSection ? 0.25 : isSynthBrass ? 0.28 : isTuba ? 0.56 : isMutedTpt ? 0.32 : isTrumpet ? 0.36 : 0.4),
-        t + Math.min(attack, dur * 0.45)
+        vel * (isSection ? 0.34 : isSynthBrass ? 0.28 : isTuba ? 0.56 : isMutedTpt ? 0.32 : isTrumpet ? 0.36 : 0.42),
+        t + Math.min(isSection ? 0.14 : attack, dur * 0.48)
       );
-      env.gain.setTargetAtTime(0.0001, t + dur, release / 3);
+      env.gain.setTargetAtTime(0.0001, t + dur, (isSection ? 0.38 : release) / 3);
 
       if (isMutedTpt) {
         const hp = ctx.createBiquadFilter();
@@ -2102,10 +2167,10 @@ export function scheduleInstrumentNote(
         hp.connect(bell);
         bell.connect(air);
         air.connect(env);
-      } else if (isSection && vel > 0.68) {
-        // Fortissimo brass section harmonic brassiness bloom
+      } else if (isSection && vel > 0.84) {
+        // Subtle warm orchestral brass saturation only on fortissimo hits
         const brassDrive = ctx.createWaveShaper();
-        brassDrive.curve = getSoftDriveCurve(1.25);
+        brassDrive.curve = getSoftDriveCurve(0.85);
         lp.connect(brassDrive);
         brassDrive.connect(bell);
         bell.connect(env);
@@ -2116,9 +2181,14 @@ export function scheduleInstrumentNote(
       env.connect(trackOut);
 
       const nodes: AudioScheduledSourceNode[] = [];
+      const brassWave = isSection || instrument === 'french_horn' || isTrombone ? getCinemaBrassWave(ctx) : null;
       detunes.forEach((d, idx) => {
         const o = ctx.createOscillator();
-        o.type = isTuba && idx === 1 ? 'triangle' : 'sawtooth';
+        if (brassWave) {
+          o.setPeriodicWave(brassWave);
+        } else {
+          o.type = isTuba && idx === 1 ? 'triangle' : 'sawtooth';
+        }
         o.frequency.setValueAtTime(freq, t);
         o.detune.setValueAtTime(d, t);
         o.connect(lp);
@@ -2126,6 +2196,20 @@ export function scheduleInstrumentNote(
         o.stop(tailEnd);
         nodes.push(o);
       });
+
+      if (isSection) {
+        // Warm low-horn foundational body
+        const hornBody = ctx.createOscillator();
+        hornBody.type = 'triangle';
+        hornBody.frequency.setValueAtTime(freq * 0.5, t);
+        const hbg = ctx.createGain();
+        hbg.gain.value = 0.28;
+        hornBody.connect(hbg);
+        hbg.connect(lp);
+        hornBody.start(t);
+        hornBody.stop(tailEnd);
+        nodes.push(hornBody);
+      }
 
       if (isTuba) {
         const sub = ctx.createOscillator();
@@ -4391,34 +4475,34 @@ export function scheduleInstrumentNote(
     }
 
     case 'cinematic_braam': {
-      // 电影史诗铜管重击 Braam：多路低音铜管饱和咆哮 + 震胸亚低频冲击
-      const attack = 0.042;
-      const release = 0.78;
-      const tailEnd = t + dur + release + 0.25;
+      // 电影史诗铜管重击 Braam：暖厚低音铜管饱和咆哮 + 震胸亚低频冲击（绝不刺耳）
+      const attack = 0.065;
+      const release = 0.92;
+      const tailEnd = t + dur + release + 0.3;
 
       const mix = ctx.createGain();
       const drive = ctx.createWaveShaper();
-      drive.curve = getSoftDriveCurve(3.4);
+      drive.curve = getSoftDriveCurve(2.2);
       drive.oversample = '2x';
 
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.Q.value = 2.2;
-      const peakCut = Math.min(3400, freq * (10 + vel * 7) + 650);
-      lp.frequency.setValueAtTime(Math.max(180, freq * 2.0), t);
-      lp.frequency.exponentialRampToValueAtTime(peakCut, t + 0.065);
-      lp.frequency.exponentialRampToValueAtTime(Math.max(260, freq * 3.6), t + Math.min(dur, 0.85));
+      lp.Q.value = 1.4;
+      const peakCut = Math.min(1650, freq * (6.2 + vel * 3.8) + 340);
+      lp.frequency.setValueAtTime(Math.max(140, freq * 1.4), t);
+      lp.frequency.exponentialRampToValueAtTime(peakCut, t + 0.09);
+      lp.frequency.exponentialRampToValueAtTime(Math.max(190, freq * 2.4), t + Math.min(dur, 1.1));
 
       const punch = ctx.createBiquadFilter();
       punch.type = 'peaking';
-      punch.frequency.value = 480;
-      punch.Q.value = 1.4;
-      punch.gain.value = 5.5;
+      punch.frequency.value = 260;
+      punch.Q.value = 1.2;
+      punch.gain.value = 5.0;
 
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(vel * 0.46, t + attack);
-      env.gain.setTargetAtTime(vel * 0.36, t + attack + 0.08, 0.45);
+      env.gain.linearRampToValueAtTime(vel * 0.44, t + attack);
+      env.gain.setTargetAtTime(vel * 0.34, t + attack + 0.1, 0.55);
       env.gain.setTargetAtTime(0.0001, t + dur, release / 3.0);
 
       mix.connect(drive);
@@ -4427,14 +4511,15 @@ export function scheduleInstrumentNote(
       punch.connect(env);
       env.connect(trackOut);
 
+      const brassWave = getCinemaBrassWave(ctx);
       const nodes: AudioScheduledSourceNode[] = [];
-      [-15, -5, 6, 15].forEach((cents) => {
+      [-14, -4, 5, 14].forEach((cents) => {
         const o = ctx.createOscillator();
-        o.type = 'sawtooth';
+        o.setPeriodicWave(brassWave);
         o.frequency.setValueAtTime(freq, t);
         o.detune.setValueAtTime(cents, t);
         const og = ctx.createGain();
-        og.gain.value = 0.28;
+        og.gain.value = 0.3;
         o.connect(og);
         og.connect(mix);
         o.start(t);
@@ -4442,12 +4527,11 @@ export function scheduleInstrumentNote(
         nodes.push(o);
       });
 
-      // Sub octave growl + clean chest-thump sine
       const subSaw = ctx.createOscillator();
-      subSaw.type = 'sawtooth';
+      subSaw.setPeriodicWave(brassWave);
       subSaw.frequency.setValueAtTime(Math.max(27.5, freq * 0.5), t);
       const subSawG = ctx.createGain();
-      subSawG.gain.value = 0.38;
+      subSawG.gain.value = 0.4;
       subSaw.connect(subSawG);
       subSawG.connect(mix);
       subSaw.start(t);
@@ -4458,7 +4542,7 @@ export function scheduleInstrumentNote(
       subSine.type = 'sine';
       subSine.frequency.setValueAtTime(freq >= 55 ? freq * 0.5 : freq, t);
       const subSineG = ctx.createGain();
-      subSineG.gain.value = 0.52;
+      subSineG.gain.value = 0.62;
       subSine.connect(subSineG);
       subSineG.connect(env);
       subSine.start(t);
@@ -4470,23 +4554,28 @@ export function scheduleInstrumentNote(
     }
 
     case 'epic_choir': {
-      // 史诗战歌大合唱：6 声部宏大混声齐唱 + 强胸腔 O-Ah 共振峰
-      const attack = Math.min(0.22, dur * 0.32 + 0.06);
-      const release = 0.78;
-      const tailEnd = t + dur + release + 0.22;
+      // 暗黑史诗战歌大合唱：温润人声声带波形 + 宏大 O-Ah 胸腔共振峰（告别电子锯齿感）
+      const attack = Math.min(0.32, dur * 0.35 + 0.08);
+      const release = 0.95;
+      const tailEnd = t + dur + release + 0.25;
 
       const srcBus = ctx.createGain();
       const formantDefs: [number, number, number][] = [
-        [540, 3.2, 0.56],
-        [1180, 3.6, 0.42],
-        [2680, 4.0, 0.24],
+        [460, 2.8, 0.62],
+        [980, 3.2, 0.38],
+        [2250, 3.6, 0.14],
       ];
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 2100;
 
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, t);
       env.gain.linearRampToValueAtTime(vel * 0.34, t + attack);
-      env.gain.setTargetAtTime(vel * 0.29, t + attack + 0.1, 0.55);
+      env.gain.setTargetAtTime(vel * 0.28, t + attack + 0.12, 0.6);
       env.gain.setTargetAtTime(0.0001, t + dur, release / 3.0);
+      lp.connect(env);
       env.connect(trackOut);
 
       formantDefs.forEach(([hz, q, gain]) => {
@@ -4498,48 +4587,46 @@ export function scheduleInstrumentNote(
         g.gain.value = gain;
         srcBus.connect(bp);
         bp.connect(g);
-        g.connect(env);
+        g.connect(lp);
       });
 
       const bodyLp = ctx.createBiquadFilter();
       bodyLp.type = 'lowpass';
-      bodyLp.frequency.value = 900;
+      bodyLp.frequency.value = 720;
       const bodyG = ctx.createGain();
-      bodyG.gain.value = 0.26;
+      bodyG.gain.value = 0.32;
       srcBus.connect(bodyLp);
       bodyLp.connect(bodyG);
-      bodyG.connect(env);
+      bodyG.connect(lp);
 
+      const vocalWave = getCinematicVocalWave(ctx);
       const nodes: AudioScheduledSourceNode[] = [];
-      const vib = ctx.createOscillator();
-      vib.frequency.value = 5.1;
-      const vibG = ctx.createGain();
-      vibG.gain.value = 8;
-      vib.connect(vibG);
-      vib.start(t);
-      vib.stop(tailEnd);
-      nodes.push(vib);
-
       [
-        { mult: 1, cents: -14, amp: 0.22 },
-        { mult: 1, cents: -5, amp: 0.25 },
-        { mult: 1, cents: 5, amp: 0.25 },
-        { mult: 1, cents: 14, amp: 0.22 },
-        { mult: 0.5, cents: -6, amp: 0.16 },
-        { mult: 2, cents: 7, amp: 0.12 },
-      ].forEach(({ mult, cents, amp }) => {
+        { mult: 1, cents: -13, amp: 0.24, vibHz: 4.5 },
+        { mult: 1, cents: -4, amp: 0.26, vibHz: 5.1 },
+        { mult: 1, cents: 5, amp: 0.26, vibHz: 4.8 },
+        { mult: 1, cents: 14, amp: 0.24, vibHz: 5.5 },
+        { mult: 0.5, cents: -5, amp: 0.2, vibHz: 4.3 },
+      ].forEach(({ mult, cents, amp, vibHz }) => {
         const o = ctx.createOscillator();
-        o.type = 'sawtooth';
+        o.setPeriodicWave(vocalWave);
         o.frequency.setValueAtTime(freq * mult, t);
         o.detune.setValueAtTime(cents, t);
-        vibG.connect(o.detune);
+        const vib = ctx.createOscillator();
+        vib.frequency.value = vibHz;
+        const vg = ctx.createGain();
+        vg.gain.value = 10;
+        vib.connect(vg);
+        vg.connect(o.detune);
         const og = ctx.createGain();
         og.gain.value = amp;
         o.connect(og);
         og.connect(srcBus);
         o.start(t);
+        vib.start(t);
         o.stop(tailEnd);
-        nodes.push(o);
+        vib.stop(tailEnd);
+        nodes.push(o, vib);
       });
 
       const breath = ctx.createBufferSource();
@@ -4547,10 +4634,10 @@ export function scheduleInstrumentNote(
       breath.loop = true;
       const bbp = ctx.createBiquadFilter();
       bbp.type = 'bandpass';
-      bbp.frequency.value = 1850;
-      bbp.Q.value = 1.2;
+      bbp.frequency.value = 1450;
+      bbp.Q.value = 1.1;
       const bg = ctx.createGain();
-      bg.gain.value = 0.04;
+      bg.gain.value = 0.032;
       breath.connect(bbp);
       bbp.connect(bg);
       bg.connect(env);
@@ -4623,162 +4710,157 @@ export function scheduleInstrumentNote(
     }
 
     case 'kamancheh': {
-      // 中东卡曼查拉弦：球形鱼皮木腔共鸣 + 沙哑幽怨微音滑奏与战地苍凉揉弦
-      const attack = 0.088;
-      const release = 0.32;
-      const tailEnd = t + dur + release + 0.18;
+      // 中东卡曼查与战地哀嚎独奏：丝滑真挚人声+弓弦共鸣（克制细腻起音滑奏、空灵凄美）
+      const attack = Math.min(0.18, dur * 0.32 + 0.05);
+      const release = 0.62;
+      const tailEnd = t + dur + release + 0.25;
 
       const osc1 = ctx.createOscillator();
-      osc1.type = 'sawtooth';
-      osc1.frequency.setValueAtTime(freq * 0.958, t);
-      osc1.frequency.exponentialRampToValueAtTime(freq, t + Math.min(0.095, dur * 0.38));
+      osc1.setPeriodicWave(getCinematicVocalWave(ctx));
+      osc1.frequency.setValueAtTime(freq * 0.982, t);
+      osc1.frequency.exponentialRampToValueAtTime(freq, t + Math.min(0.11, dur * 0.28));
 
       const osc2 = ctx.createOscillator();
-      osc2.type = 'triangle';
-      osc2.frequency.setValueAtTime(freq * 0.958, t);
-      osc2.frequency.exponentialRampToValueAtTime(freq, t + Math.min(0.095, dur * 0.38));
-      osc2.detune.setValueAtTime(5, t);
+      osc2.setPeriodicWave(getWarmStringsWave(ctx));
+      osc2.frequency.setValueAtTime(freq * 0.982, t);
+      osc2.frequency.exponentialRampToValueAtTime(freq, t + Math.min(0.11, dur * 0.28));
+      osc2.detune.setValueAtTime(3.5, t);
 
       const vib = ctx.createOscillator();
-      vib.frequency.value = 5.5;
+      vib.frequency.value = 5.3;
       const vibG = ctx.createGain();
       vibG.gain.setValueAtTime(0, t);
-      vibG.gain.linearRampToValueAtTime(30, t + Math.min(0.32, dur * 0.45 + 0.1));
+      vibG.gain.linearRampToValueAtTime(22, t + Math.min(0.38, dur * 0.48 + 0.12));
       vib.connect(vibG);
       vibG.connect(osc1.detune);
       vibG.connect(osc2.detune);
 
       const mix = ctx.createGain();
       const g2 = ctx.createGain();
-      g2.gain.value = 0.46;
+      g2.gain.value = 0.62;
       osc1.connect(mix);
       osc2.connect(g2);
       g2.connect(mix);
 
-      const drive = ctx.createWaveShaper();
-      drive.curve = getSoftDriveCurve(1.1);
-
       const hp = ctx.createBiquadFilter();
       hp.type = 'highpass';
-      hp.frequency.value = 220;
+      hp.frequency.value = 260;
 
-      const gourd1 = ctx.createBiquadFilter();
-      gourd1.type = 'peaking';
-      gourd1.frequency.value = 1250;
-      gourd1.Q.value = 3.0;
-      gourd1.gain.value = 9.5;
+      const formant1 = ctx.createBiquadFilter();
+      formant1.type = 'peaking';
+      formant1.frequency.value = 880;
+      formant1.Q.value = 2.2;
+      formant1.gain.value = 7.0;
 
-      const gourd2 = ctx.createBiquadFilter();
-      gourd2.type = 'peaking';
-      gourd2.frequency.value = 2650;
-      gourd2.Q.value = 2.6;
-      gourd2.gain.value = 6.5;
+      const formant2 = ctx.createBiquadFilter();
+      formant2.type = 'peaking';
+      formant2.frequency.value = 1850;
+      formant2.Q.value = 2.4;
+      formant2.gain.value = 5.5;
 
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.value = 4600;
-      lp.Q.value = 1.0;
+      lp.frequency.value = 3400;
+      lp.Q.value = 0.75;
 
-      const bow = ctx.createBufferSource();
-      bow.buffer = getNoiseBuffer(ctx);
-      bow.loop = true;
-      const bowBp = ctx.createBiquadFilter();
-      bowBp.type = 'bandpass';
-      bowBp.frequency.value = 2300;
-      bowBp.Q.value = 1.7;
-      const bowG = ctx.createGain();
-      bowG.gain.value = 0.068;
-      bow.connect(bowBp);
-      bowBp.connect(bowG);
-      bowG.connect(lp);
+      const breath = ctx.createBufferSource();
+      breath.buffer = getNoiseBuffer(ctx);
+      breath.loop = true;
+      const bbp = ctx.createBiquadFilter();
+      bbp.type = 'bandpass';
+      bbp.frequency.value = 2100;
+      bbp.Q.value = 1.4;
+      const bg = ctx.createGain();
+      bg.gain.value = 0.052;
+      breath.connect(bbp);
+      bbp.connect(bg);
+      bg.connect(lp);
 
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(vel * 0.36, t + Math.min(attack, dur * 0.48));
-      env.gain.setValueAtTime(vel * 0.33, t + Math.max(0.02, dur - 0.04));
-      env.gain.setTargetAtTime(0.0001, t + dur, release / 3.2);
+      env.gain.linearRampToValueAtTime(vel * 0.44, t + attack);
+      env.gain.setTargetAtTime(vel * 0.36, t + attack, 0.42);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3.0);
 
-      mix.connect(drive);
-      drive.connect(hp);
-      hp.connect(gourd1);
-      gourd1.connect(gourd2);
-      gourd2.connect(lp);
+      mix.connect(hp);
+      hp.connect(formant1);
+      formant1.connect(formant2);
+      formant2.connect(lp);
       lp.connect(env);
       env.connect(trackOut);
 
       osc1.start(t);
       osc2.start(t);
       vib.start(t);
-      bow.start(t);
+      breath.start(t);
       osc1.stop(tailEnd);
       osc2.stop(tailEnd);
       vib.stop(tailEnd);
-      bow.stop(tailEnd);
-      registerStop(env.gain, [osc1, osc2, vib, bow], release);
+      breath.stop(tailEnd);
+      registerStop(env.gain, [osc1, osc2, vib, breath], release);
       break;
     }
 
     case 'mizmar': {
-      // 中东战地双簧管 Mizmar / Zurna：荒漠沙哑双簧片嘶鸣 + 宽幅气颤与暗黑中东共振峰
-      const attack = 0.046;
-      const release = 0.24;
-      const tailEnd = t + dur + release + 0.16;
+      // 中东战地双簧管 / 杜杜克长鸣：苍凉沙哑双簧片穿透力 + 悠长荒漠气颤
+      const attack = Math.min(0.18, dur * 0.28 + 0.04);
+      const release = 0.52;
+      const tailEnd = t + dur + release + 0.24;
 
       const osc = ctx.createOscillator();
       osc.setPeriodicWave(getOboeWave(ctx));
-      osc.frequency.setValueAtTime(freq * 0.935, t);
-      osc.frequency.exponentialRampToValueAtTime(freq, t + Math.min(0.065, dur * 0.35));
+      osc.frequency.setValueAtTime(freq * 0.975, t);
+      osc.frequency.exponentialRampToValueAtTime(freq, t + Math.min(0.14, dur * 0.3));
 
-      const bite = ctx.createOscillator();
-      bite.type = 'sawtooth';
-      bite.frequency.setValueAtTime(freq * 0.935, t);
-      bite.frequency.exponentialRampToValueAtTime(freq, t + Math.min(0.065, dur * 0.35));
-      bite.detune.setValueAtTime(6, t);
+      const rasp = ctx.createOscillator();
+      rasp.type = 'sawtooth';
+      rasp.frequency.setValueAtTime(freq * 0.975, t);
+      rasp.frequency.exponentialRampToValueAtTime(freq, t + Math.min(0.14, dur * 0.3));
+      rasp.detune.setValueAtTime(5, t);
 
       const vib = ctx.createOscillator();
-      vib.frequency.value = 5.8;
+      vib.frequency.value = 5.4;
       const vibG = ctx.createGain();
       vibG.gain.setValueAtTime(0, t);
-      vibG.gain.linearRampToValueAtTime(26, t + Math.min(0.3, dur * 0.42 + 0.1));
+      vibG.gain.linearRampToValueAtTime(26, t + Math.min(0.45, dur * 0.4 + 0.14));
       vib.connect(vibG);
       vibG.connect(osc.detune);
-      vibG.connect(bite.detune);
+      vibG.connect(rasp.detune);
 
       const mix = ctx.createGain();
-      const bg = ctx.createGain();
-      bg.gain.value = 0.58;
+      const rg = ctx.createGain();
+      rg.gain.value = 0.44;
       osc.connect(mix);
-      bite.connect(bg);
-      bg.connect(mix);
+      rasp.connect(rg);
+      rg.connect(mix);
 
       const drive = ctx.createWaveShaper();
-      drive.curve = getSoftDriveCurve(1.65);
-      drive.oversample = '2x';
+      drive.curve = getSoftDriveCurve(1.15);
 
       const f1 = ctx.createBiquadFilter();
       f1.type = 'peaking';
-      f1.frequency.value = 1050;
-      f1.Q.value = 3.2;
-      f1.gain.value = 9.0;
+      f1.frequency.value = 1080;
+      f1.Q.value = 2.8;
+      f1.gain.value = 8.5;
 
       const f2 = ctx.createBiquadFilter();
       f2.type = 'peaking';
       f2.frequency.value = 2850;
-      f2.Q.value = 2.8;
-      f2.gain.value = 8.0;
+      f2.Q.value = 2.6;
+      f2.gain.value = 6.5;
 
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.value = 5400;
-      lp.Q.value = 1.0;
+      lp.frequency.value = 3550;
+      lp.Q.value = 0.9;
 
       const air = ctx.createBufferSource();
       air.buffer = getNoiseBuffer(ctx);
       air.loop = true;
       const abp = ctx.createBiquadFilter();
       abp.type = 'bandpass';
-      abp.frequency.value = 2400;
-      abp.Q.value = 1.5;
+      abp.frequency.value = 2050;
+      abp.Q.value = 1.4;
       const ag = ctx.createGain();
       ag.gain.value = 0.055;
       air.connect(abp);
@@ -4787,9 +4869,9 @@ export function scheduleInstrumentNote(
 
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(vel * 0.36, t + Math.min(attack, dur * 0.42));
-      env.gain.setValueAtTime(vel * 0.33, t + Math.max(0.02, dur - 0.04));
-      env.gain.setTargetAtTime(0.0001, t + dur, release / 3.2);
+      env.gain.linearRampToValueAtTime(vel * 0.36, t + attack);
+      env.gain.setTargetAtTime(vel * 0.32, t + attack, 0.48);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3.0);
 
       mix.connect(drive);
       drive.connect(f1);
@@ -4799,51 +4881,51 @@ export function scheduleInstrumentNote(
       env.connect(trackOut);
 
       osc.start(t);
-      bite.start(t);
+      rasp.start(t);
       vib.start(t);
       air.start(t);
       osc.stop(tailEnd);
-      bite.stop(tailEnd);
+      rasp.stop(tailEnd);
       vib.stop(tailEnd);
       air.stop(tailEnd);
-      registerStop(env.gain, [osc, bite, vib, air], release);
+      registerStop(env.gain, [osc, rasp, vib, air], release);
       break;
     }
 
     case 'electric_cello': {
-      // 侵略性失真电大提琴：Stephen Barton / Jason Graves 现代战争标志性过载弓弦大提琴
-      const attack = Math.min(0.085, dur * 0.25 + 0.02);
-      const release = 0.28;
-      const tailEnd = t + dur + release + 0.16;
+      // 电影级暖管过载电大提琴：丰满木箱低中频 + 驯服箱体低通（厚重有侵略性但绝不尖刺）
+      const attack = Math.min(0.11, dur * 0.25 + 0.025);
+      const release = 0.36;
+      const tailEnd = t + dur + release + 0.18;
 
       const mix = ctx.createGain();
       const drive = ctx.createWaveShaper();
-      drive.curve = getSoftDriveCurve(2.55);
+      drive.curve = getSoftDriveCurve(1.85);
       drive.oversample = '2x';
 
       const body = ctx.createBiquadFilter();
       body.type = 'peaking';
-      body.frequency.value = 240;
-      body.Q.value = 1.5;
-      body.gain.value = 6.0;
+      body.frequency.value = 210;
+      body.Q.value = 1.3;
+      body.gain.value = 6.5;
 
       const bite = ctx.createBiquadFilter();
       bite.type = 'peaking';
-      bite.frequency.value = 1650;
-      bite.Q.value = 1.8;
-      bite.gain.value = 5.0;
+      bite.frequency.value = 920;
+      bite.Q.value = 1.5;
+      bite.gain.value = 3.5;
 
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.Q.value = 1.4;
-      lp.frequency.setValueAtTime(Math.min(4600, freq * 8.5 + 750), t);
-      lp.frequency.exponentialRampToValueAtTime(Math.max(420, freq * 3.6), t + Math.min(0.32, dur * 0.7));
+      lp.Q.value = 1.0;
+      lp.frequency.setValueAtTime(Math.min(2200, freq * 4.8 + 420), t);
+      lp.frequency.exponentialRampToValueAtTime(Math.max(320, freq * 2.5), t + Math.min(0.38, dur * 0.72));
 
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(vel * 0.4, t + attack);
+      env.gain.linearRampToValueAtTime(vel * 0.42, t + attack);
       env.gain.setValueAtTime(vel * 0.36, t + Math.max(0.02, dur - 0.03));
-      env.gain.setTargetAtTime(0.0001, t + dur, release / 3.2);
+      env.gain.setTargetAtTime(0.0001, t + dur, release / 3.1);
 
       mix.connect(drive);
       drive.connect(body);
@@ -4852,14 +4934,15 @@ export function scheduleInstrumentNote(
       lp.connect(env);
       env.connect(trackOut);
 
+      const wave = getWarmStringsWave(ctx);
       const nodes: AudioScheduledSourceNode[] = [];
-      [-6, 7].forEach((cents) => {
+      [-5, 6].forEach((cents) => {
         const o = ctx.createOscillator();
-        o.type = 'sawtooth';
+        o.setPeriodicWave(wave);
         o.frequency.setValueAtTime(freq, t);
         o.detune.setValueAtTime(cents, t);
         const og = ctx.createGain();
-        og.gain.value = 0.46;
+        og.gain.value = 0.52;
         o.connect(og);
         og.connect(mix);
         o.start(t);
@@ -4871,7 +4954,7 @@ export function scheduleInstrumentNote(
       sub.type = 'triangle';
       sub.frequency.setValueAtTime(Math.max(36, freq * 0.5), t);
       const sg = ctx.createGain();
-      sg.gain.value = 0.38;
+      sg.gain.value = 0.46;
       sub.connect(sg);
       sg.connect(mix);
       sub.start(t);
@@ -4879,10 +4962,10 @@ export function scheduleInstrumentNote(
       nodes.push(sub);
 
       const vib = ctx.createOscillator();
-      vib.frequency.value = 4.8;
+      vib.frequency.value = 4.6;
       const vibG = ctx.createGain();
       vibG.gain.setValueAtTime(0, t);
-      vibG.gain.linearRampToValueAtTime(12, t + Math.min(0.28, dur * 0.5 + 0.08));
+      vibG.gain.linearRampToValueAtTime(11, t + Math.min(0.32, dur * 0.5 + 0.08));
       vib.connect(vibG);
       vibG.connect((nodes[0] as OscillatorNode).detune);
       vib.start(t);
@@ -4894,10 +4977,10 @@ export function scheduleInstrumentNote(
       rosin.loop = true;
       const rbp = ctx.createBiquadFilter();
       rbp.type = 'bandpass';
-      rbp.frequency.value = 1450;
-      rbp.Q.value = 1.6;
+      rbp.frequency.value = 1150;
+      rbp.Q.value = 1.5;
       const rg = ctx.createGain();
-      rg.gain.value = 0.05;
+      rg.gain.value = 0.035;
       rosin.connect(rbp);
       rbp.connect(rg);
       rg.connect(lp);

@@ -548,88 +548,89 @@ export function triggerPercussionVoice(
     return;
   }
 
-  // ===== Modern Warfare Industrial War Drums (现代战争工业战鼓) =====
+  // ===== Modern Warfare Industrial War Drums (现代战争电影级深沉巨鼓与工业打击) =====
   if (instrument === 'drum_industrial_war') {
     if (midi <= 36) {
-      // Tactical Sub War Kick: chest-crushing low sweep + tight industrial punch
-      triggerPitchBody(ctx, out, t, 128, 33, 0.14, 0.78, vel * 0.98, 'sine');
-      triggerPitchBody(ctx, out, t, 185, 68, 0.08, 0.34, vel * 0.56, 'triangle', 520);
-      triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', 780, 0.9, 0.001, 0.065, vel * 0.44);
+      // Giant Cavernous War Drum: deep 34-112Hz sub-shake + taut leather mallet punch (clear attack, huge room)
+      triggerPitchBody(ctx, out, t, 112, 34, 0.15, 1.15, vel * 0.98, 'sine');
+      triggerPitchBody(ctx, out, t, 168, 62, 0.095, 0.58, vel * 0.62, 'triangle', 480);
+      triggerPitchBody(ctx, out, t + 0.008, 82, 40, 0.16, 0.88, vel * 0.44, 'sine');
+      // Crisp warm leather mallet slap (450-900Hz) so every hit cuts clearly through orchestra
+      triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', 620, 0.85, 0.002, 0.075, vel * 0.56);
       return;
     }
     if (midi === 37 || midi === 38 || midi === 39 || midi === 40) {
-      // Processed Industrial Military Snare + metallic box clang
-      [0, 0.012].forEach((off, idx) => {
-        const s = idx === 0 ? 1.0 : 0.65;
-        triggerPitchBody(ctx, out, t + off, 215, 118, 0.055, 0.22, vel * 0.58 * s, 'triangle', 950);
-        triggerFilteredNoise(ctx, out, noiseBuf, t + off, 'bandpass', 2150, 0.75, 0.001, 0.24, vel * 0.54 * s);
+      // Explosive Heavy Cinematic War Snare Ensemble (punchy chest slam + crisp gated industrial snap)
+      [0, 0.013, 0.026].forEach((off, idx) => {
+        const s = idx === 0 ? 1.0 : idx === 1 ? 0.84 : 0.58;
+        triggerPitchBody(ctx, out, t + off, 196 - idx * 14, 94 - idx * 6, 0.06, 0.28, vel * 0.64 * s, 'triangle', 760);
+        triggerFilteredNoise(ctx, out, noiseBuf, t + off, 'bandpass', 1650 + idx * 240, 0.72, 0.002, 0.26, vel * 0.52 * s);
       });
-      triggerPitchBody(ctx, out, t, 540, 410, 0.04, 0.14, vel * 0.22, 'square', 1600);
       return;
     }
     if (midi === 42 || midi === 44) {
-      // Cold tactical metallic tick / gun-bolt percussion
-      [2450, 3890, 5620].forEach((f, idx) => {
+      // Muted dark metallic tactical percussion tick (warmly filtered, never tinny)
+      [1180, 1890, 2740].forEach((f, idx) => {
         const o = ctx.createOscillator();
-        o.type = idx === 0 ? 'square' : 'sine';
+        o.type = 'triangle';
         o.frequency.value = f;
         const g = ctx.createGain();
-        g.gain.setValueAtTime(vel * (0.24 / (idx + 1)), t);
-        g.gain.exponentialRampToValueAtTime(0.0008, t + 0.038);
+        g.gain.setValueAtTime(vel * (0.18 / (idx + 1)), t);
+        g.gain.exponentialRampToValueAtTime(0.0008, t + 0.055);
         o.connect(g);
         g.connect(out);
         o.start(t);
-        o.stop(t + 0.045);
+        o.stop(t + 0.065);
       });
-      triggerFilteredNoise(ctx, out, noiseBuf, t, 'highpass', 4200, 1.2, 0.001, 0.032, vel * 0.28);
+      triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', 2100, 1.2, 0.002, 0.045, vel * 0.18);
       return;
     }
     if (midi === 46) {
-      // Distorted industrial trash crash / metallic burst
-      [610, 940, 1480, 2320, 3690].forEach((f, idx) => {
-        triggerPitchBody(ctx, out, t, f, f * 0.985, 0.3, 0.78, vel * (0.12 / (idx * 0.35 + 1)), 'square', 5200);
+      // Dark cinematic industrial cymbal swell/crash (warmly lowpassed at 3.2kHz)
+      [340, 565, 890, 1380, 2120].forEach((f, idx) => {
+        triggerPitchBody(ctx, out, t, f, f * 0.985, 0.35, 1.15, vel * (0.12 / (idx * 0.4 + 1)), 'triangle', 2600);
       });
-      triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', 3100, 0.65, 0.003, 0.88, vel * 0.44);
+      triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', 1850, 0.55, 0.008, 1.15, vel * 0.32);
       return;
     }
     if (midi === 41 || midi === 43 || midi === 45 || midi === 47 || midi === 48 || midi === 50) {
       if (midi >= 48) {
-        // Middle Eastern Darbuka / tight tactical high tom
-        triggerPitchBody(ctx, out, t, 310, 158, 0.045, 0.19, vel * 0.76, 'triangle', 1450);
-        triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', 2650, 1.5, 0.001, 0.042, vel * 0.34);
+        // Warm taut tactical high tom / darbuka body
+        triggerPitchBody(ctx, out, t, 225, 114, 0.06, 0.28, vel * 0.76, 'triangle', 980);
+        triggerFilteredNoise(ctx, out, noiseBuf, t, 'lowpass', 1100, 0.9, 0.002, 0.06, vel * 0.28);
       } else {
-        // Massive processed cinematic war tom
-        triggerPitchBody(ctx, out, t, 142, 68, 0.095, 0.44, vel * 0.88, 'sine');
-        triggerPitchBody(ctx, out, t, 205, 108, 0.07, 0.28, vel * 0.42, 'triangle', 680);
-        triggerFilteredNoise(ctx, out, noiseBuf, t, 'lowpass', 920, 1.0, 0.002, 0.065, vel * 0.3);
+        // Massive resonant low war tom (Intro & Drop signature)
+        triggerPitchBody(ctx, out, t, 134, 56, 0.11, 0.62, vel * 0.9, 'sine');
+        triggerPitchBody(ctx, out, t, 188, 92, 0.08, 0.38, vel * 0.44, 'triangle', 460);
+        triggerFilteredNoise(ctx, out, noiseBuf, t, 'lowpass', 520, 0.9, 0.003, 0.08, vel * 0.32);
       }
       return;
     }
     if (midi === 51) {
-      // Heavy Steel Industrial Anvil clang
-      [790, 1345, 2110, 3290, 4710].forEach((f, idx) => {
+      // Heavy Dark Steel Anvil hit (warmly lowpassed metallic punch)
+      [580, 995, 1590, 2480].forEach((f, idx) => {
         const o = ctx.createOscillator();
-        o.type = idx % 2 === 0 ? 'square' : 'triangle';
+        o.type = idx % 2 === 0 ? 'triangle' : 'sine';
         o.frequency.value = f;
         const g = ctx.createGain();
         g.gain.setValueAtTime(0.001, t);
-        g.gain.linearRampToValueAtTime(vel * (0.24 / (idx * 0.45 + 1)), t + 0.0015);
-        g.gain.exponentialRampToValueAtTime(0.0008, t + (0.58 - idx * 0.06));
+        g.gain.linearRampToValueAtTime(vel * (0.24 / (idx * 0.45 + 1)), t + 0.002);
+        g.gain.exponentialRampToValueAtTime(0.0008, t + (0.65 - idx * 0.08));
         o.connect(g);
         g.connect(out);
         o.start(t);
-        o.stop(t + 0.65);
+        o.stop(t + 0.72);
       });
-      triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', 3900, 1.3, 0.001, 0.12, vel * 0.34);
+      triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', 2200, 1.0, 0.002, 0.16, vel * 0.22);
       return;
     }
-    // Nuclear Cinematic Sub Impact & Dark Metal Tail (49)
-    triggerPitchBody(ctx, out, t, 105, 29, 0.24, 1.85, vel * 0.98, 'sine');
-    triggerPitchBody(ctx, out, t, 148, 44, 0.18, 1.35, vel * 0.54, 'triangle', 340);
-    [186, 312, 495, 760, 1180].forEach((f, idx) => {
-      triggerPitchBody(ctx, out, t, f * 1.01, f * 0.97, 0.65, 2.2, vel * (0.14 / (idx * 0.5 + 1)), 'triangle', 2200);
+    // Nuclear Cinematic Sub Impact & Cavernous Dark Wind Tail (49)
+    triggerPitchBody(ctx, out, t, 96, 27, 0.28, 2.35, vel * 0.98, 'sine');
+    triggerPitchBody(ctx, out, t, 138, 42, 0.22, 1.65, vel * 0.52, 'triangle', 280);
+    [110, 184, 296, 465, 740].forEach((f, idx) => {
+      triggerPitchBody(ctx, out, t, f * 1.01, f * 0.96, 0.75, 2.4, vel * (0.14 / (idx * 0.5 + 1)), 'sine', 1400);
     });
-    triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', 1450, 0.55, 0.015, 1.75, vel * 0.36);
+    triggerFilteredNoise(ctx, out, noiseBuf, t, 'bandpass', 780, 0.55, 0.04, 2.1, vel * 0.34);
     return;
   }
 

@@ -11,39 +11,31 @@ function mkNotes(prefix: string, list: RawNote[]): NoteEvent[] {
       midi,
       startBeat: Math.round(startBeat * 1000) / 1000,
       durationBeats: Math.round(durationBeats * 1000) / 1000,
-      velocity: Math.max(0.08, Math.min(1, velocity)),
+      velocity: Math.max(0.06, Math.min(1, velocity)),
     }));
 }
 
 /**
  * Full 60-bar (3:05 @ 78 BPM, D Minor / Phrygian) 11-track Call of Duty: Modern Warfare 4 Main Theme Replica
- * Authentic Stephen Barton & Jason Graves style palette:
- *   - Middle Eastern Kamancheh & Mizmar/Zurna solos
- *   - Aggressive Distorted Electric Cello (signature Modern Warfare lead & riff engine)
- *   - Dark Symphonic Strings, Staccato Ostinato & Brass Section
- *   - Tactical Industrial Synth Pulse, Cinematic Braam, Hybrid Sub Bass & Epic Choir
- *   - Modern Warfare Industrial War Drums (tactical sub kicks, processed snares, metallic ticks, darbuka, steel anvils & nuclear impacts)
- *
- * Structure (1 bar = 4 beats = 3.077s):
- *  - Bars  1– 8 (  0.0s– 24.6s, Beats   0– 32): Industrial War Drums, Nuclear Sub Impacts & Tactical Synth Intro
- *  - Bars  9–12 ( 24.6s– 36.9s, Beats  32– 48): Middle Eastern Kamancheh High Lament Solo
- *  - Bars 13–17 ( 36.9s– 52.3s, Beats  48– 68): Piercing Desert Mizmar Solo & Tense Atmospheric Drop-out
- *  - Bars 18–25 ( 52.3s– 76.9s, Beats  68–100): Aggressive Electric Cello, Low Strings & Brass Theme (Statement I & II)
- *  - Bars 26–29 ( 76.9s– 89.2s, Beats 100–116): Elevated Octave Theme with Dark Phrygian Eb Twist
- *  - Bars 30–33 ( 89.2s–101.5s, Beats 116–132): 16th Staccato Strings, Tactical Pulse, Drum Roll & Bb Climax Riser
- *  - Bars 34–41 (101.5s–126.2s, Beats 132–164): Drop 1 — Industrial War Drums, Distorted Electric Cello & Braam Riff (D–F–G)
- *  - Bars 42–49 (126.2s–150.8s, Beats 164–196): Drop 2 — Full Symphonic Theme, Epic Choir & Full Brass Climax
- *  - Bars 50–57 (150.8s–175.4s, Beats 196–228): Drop 3 — Screaming Mizmar & Kamancheh Finale, Bb4–C5–A7 Surge & All-Out Assault
- *  - Bars 58–60 (175.4s–184.6s, Beats 228–240): Final Nuclear Impact, Dark Metal Resonance & Tactical Synth Aftermath
+ * Carefully sculpted against acoustic analysis + A/B listening of all 5 sections:
+ *  - Bars  1– 8 (  0.0s– 24.6s): Sparse cavernous war drums + dark desolate wind bed (wide dramatic silence)
+ *  - Bars  9–12 ( 24.6s– 36.9s): Haunting 7-note high vocal/kamancheh lament -> empty valley drum echo (32.5s–36.9s)
+ *  - Bars 13–17 ( 36.9s– 52.3s): Low D+A drone + 4 slow desolate Middle Eastern reed swells
+ *  - Bars 18–29 ( 52.3s– 89.2s): Lush legato symphonic cello/strings + warm French horns theme (3 statements, zero noisy synths)
+ *  - Bars 30–33 ( 89.2s–101.5s): Taut dark low-string chug + rising industrial crescendo to Bb peak
+ *  - Bars 34–41 (101.5s–126.2s): Drop 1 — Clean ferocious industrial war drums + distorted electric cello/Braam D-Eb-D-F-G riff
+ *  - Bars 42–49 (126.2s–150.8s): Drop 2 — Full orchestral theme, dark symphonic choir, heavy brass & relentless war drums
+ *  - Bars 50–57 (150.8s–175.4s): Drop 3 — Soaring Mizmar & Kamancheh climax + Bb4–C5–A7 surge
+ *  - Bars 58–60 (175.4s–185.0s): Nuclear sub impact + 9 seconds of desolate metallic aftermath fadeout
  */
 export function buildEpicSuonaWarDrumsReplica(): ScoreProject {
-  const mizmar: RawNote[] = [];
   const kamancheh: RawNote[] = [];
+  const mizmar: RawNote[] = [];
   const electricCello: RawNote[] = [];
   const brass: RawNote[] = [];
   const strings: RawNote[] = [];
   const staccato: RawNote[] = [];
-  const tacticalPulse: RawNote[] = [];
+  const darkAmbience: RawNote[] = [];
   const choir: RawNote[] = [];
   const braam: RawNote[] = [];
   const hybridBass: RawNote[] = [];
@@ -54,541 +46,409 @@ export function buildEpicSuonaWarDrumsReplica(): ScoreProject {
   };
 
   // ===========================================================================
-  // SECTION 1: BARS 1–8 (Beats 0..32 | 0:00–0:24.6) — INDUSTRIAL WAR DRUMS INTRO
+  // SECTION 1: BARS 1–8 (Beats 0..32 | 0:00–0:24.6) — SPARSE CAVERNOUS WAR DRUMS
+  // Exact timestamps from acoustic onset map: spacious, desolate, zero synth clutter
   // ===========================================================================
-  // Dark tactical synth sub-drone & cold metallic tension pulses
-  tacticalPulse.push(
-    [38, 0, 7.8, 0.68],
-    [45, 0, 7.8, 0.36],
-    [38, 8, 5.8, 0.72],
-    [39, 14, 2.0, 0.58], // Phrygian Eb military tension
-    [38, 16, 7.8, 0.78],
-    [45, 16, 7.8, 0.44],
-    [38, 24, 7.75, 0.84],
-    [45, 24, 7.75, 0.52]
+  darkAmbience.push(
+    [38, 0.2, 11.5, 0.44],
+    [38, 12.0, 12.0, 0.5],
+    [38, 24.0, 8.0, 0.54]
   );
 
-  // Subtle cold mechanical 8th-note tactical ticks underneath Intro Bars 5–8
-  for (let i = 0; i < 32; i++) {
-    const b = 16 + i * 0.5;
-    if (i % 2 === 1) {
-      drums.push([42, b, 0.12, 0.34 + (i / 32) * 0.24]);
-    }
-  }
+  // Subtle subterranean Braam resonance only on the biggest opening booms
+  braam.push([38, 0, 2.2, 0.56], [38, 16, 2.2, 0.58]);
 
-  // Cinematic Braam subterranean impacts anchoring the intro bars
-  braam.push(
-    [38, 0, 3.6, 0.9],
-    [38, 8, 3.2, 0.84],
-    [38, 16, 3.6, 0.9],
-    [38, 24, 3.6, 0.94],
-    [38, 30.25, 1.6, 0.88]
-  );
-
-  // Exact acoustic-measured industrial war drum pattern across Bars 1..8
-  // Bar 1 (0..4): Nuclear Sub Impact + Tactical Kick at 0, heavy strikes at 0.25, 2.25, 2.75
+  // Exact acoustic-mapped sparse giant drum hits across Bars 1..8
   drums.push(
-    [36, 0, 0.6, 1.0],
-    [49, 0, 2.6, 0.92],
-    [45, 0.25, 0.35, 0.78],
-    [36, 2.25, 0.5, 0.96],
-    [38, 2.25, 0.35, 0.8],
-    [36, 2.75, 0.5, 0.92],
-    [45, 2.75, 0.35, 0.76]
-  );
-  // Bar 2 (4..8): Spacious reverberant industrial breath
-  drums.push([45, 6.25, 0.4, 0.48], [48, 7.5, 0.3, 0.54]);
-  // Bar 3 (8..12): 0.0, 0.25, 0.75, 2.75, 3.00
-  drums.push(
-    [36, 8, 0.6, 0.96],
-    [45, 8.25, 0.35, 0.78],
-    [36, 8.75, 0.5, 0.9],
-    [38, 8.75, 0.35, 0.76],
-    [45, 10.75, 0.35, 0.84],
-    [36, 11, 0.6, 0.95],
-    [46, 11, 0.8, 0.54]
-  );
-  // Bar 4 (12..16): Heavy build at 3.25, 3.50 leading into Bar 5
-  drums.push(
-    [45, 14.5, 0.3, 0.64],
-    [36, 15.25, 0.45, 0.94],
-    [38, 15.25, 0.35, 0.84],
-    [45, 15.5, 0.3, 0.8],
-    [48, 15.75, 0.25, 0.76]
-  );
-  // Bar 5 (16..20): Dense processed war drums (0.0, 0.25, 0.50, 0.75, 2.75, 3.00)
-  drums.push(
-    [36, 16, 0.55, 0.98],
-    [49, 16, 2.2, 0.78],
-    [45, 16.25, 0.25, 0.82],
-    [36, 16.5, 0.45, 0.92],
-    [38, 16.5, 0.3, 0.84],
-    [48, 16.75, 0.25, 0.8],
-    [45, 18.75, 0.3, 0.86],
-    [36, 19, 0.55, 0.94],
-    [38, 19, 0.35, 0.8]
-  );
-  // Bar 6 (20..24): Accelerating cadence (2.25, 2.50, 2.75, 3.75)
-  drums.push(
-    [36, 20, 0.5, 0.88],
-    [45, 22.25, 0.25, 0.84],
-    [48, 22.5, 0.25, 0.8],
-    [36, 22.75, 0.45, 0.92],
-    [38, 22.75, 0.35, 0.84],
-    [36, 23.75, 0.4, 0.94],
-    [48, 23.75, 0.25, 0.84]
-  );
-  // Bar 7 (24..28): Full tactical war-drum cadence
-  drums.push(
-    [36, 24, 0.5, 0.98],
-    [45, 24.25, 0.25, 0.84],
-    [48, 24.5, 0.25, 0.8],
-    [45, 24.75, 0.25, 0.78],
-    [45, 26.25, 0.25, 0.84],
-    [48, 26.5, 0.25, 0.86],
-    [36, 26.75, 0.5, 0.98],
-    [38, 26.75, 0.35, 0.88],
-    [46, 26.75, 0.75, 0.56],
-    [45, 27, 0.3, 0.84]
-  );
-  // Bar 8 (28..32): Double impact into Kamancheh solo
-  drums.push(
-    [36, 28, 0.5, 0.86],
-    [36, 30.25, 0.5, 0.98],
-    [38, 30.25, 0.35, 0.88],
-    [36, 30.75, 0.5, 0.94],
-    [45, 31.25, 0.25, 0.78],
-    [48, 31.5, 0.25, 0.84],
-    [36, 31.75, 0.3, 0.9]
+    // Bar 1 (0..4): Giant double-boom ... pause ... double-boom -> Bar 2 wide echoing silence!
+    [36, 0.0, 1.0, 1.0],
+    [49, 0.0, 2.5, 0.78],
+    [36, 0.5, 0.9, 0.92],
+    [36, 2.15, 0.9, 0.88],
+    [45, 2.15, 0.5, 0.68],
+    [36, 2.65, 1.0, 0.92],
+    // Bar 2 (4..8): Pure reverberant desolation (only distant wind)
+    // Bar 3 (8..12): Returns at 6.2s with commanding heavy strikes
+    [36, 8.0, 0.9, 0.95],
+    [45, 8.0, 0.5, 0.72],
+    [36, 8.65, 0.9, 0.9],
+    [36, 10.35, 0.8, 0.86],
+    [36, 10.75, 0.8, 0.9],
+    [38, 10.75, 0.4, 0.62],
+    [36, 11.05, 0.8, 0.82],
+    // Bar 4 (12..16): Pickup cadence into Bar 5
+    [45, 14.15, 0.45, 0.76],
+    [36, 14.4, 0.7, 0.78],
+    [36, 15.2, 0.8, 0.94],
+    [45, 15.65, 0.45, 0.8],
+    // Bar 5 (16..20): Deep tribal march pulse
+    [36, 16.0, 0.9, 0.98],
+    [49, 16.0, 2.0, 0.68],
+    [36, 16.85, 0.8, 0.84],
+    [36, 18.1, 0.8, 0.92],
+    [36, 18.75, 0.8, 0.86],
+    [45, 18.75, 0.45, 0.74],
+    // Bar 6–7 (20..28): Rising double-strikes
+    [36, 22.2, 0.8, 0.96],
+    [45, 22.65, 0.45, 0.84],
+    [36, 22.85, 0.8, 0.9],
+    [45, 23.15, 0.45, 0.78],
+    [36, 23.7, 0.8, 0.9],
+    [38, 23.7, 0.4, 0.64],
+    [36, 24.2, 0.8, 0.88],
+    [36, 24.95, 0.8, 0.86],
+    [45, 26.25, 0.5, 0.76],
+    // Bar 8 (28..32): Dramatic final twin-boom before lament enters at 24.7s
+    [36, 30.15, 0.8, 0.96],
+    [38, 30.15, 0.4, 0.68],
+    [36, 30.65, 0.9, 0.94],
+    [45, 30.65, 0.5, 0.76]
   );
 
   // ===========================================================================
-  // SECTION 2: BARS 9–12 (Beats 32..48 | 0:24.6–0:36.9) — MIDDLE EASTERN KAMANCHEH SOLO
-  // Exact tracked lament: D5 grace -> F5 -> E5 -> G5 -> F#5 -> D5 -> C5 -> Bb4 -> A4
+  // SECTION 2: BARS 9–12 (Beats 32..48 | 0:24.6–0:36.9) — HAUNTING 7-NOTE LAMENT
+  // Clean, spacious, heart-wrenching high lament (24.8s..32.0s), then valley drum echo (32.5s..36.9s)
   // ===========================================================================
   kamancheh.push(
-    [74, 32.125, 0.375, 0.84], // D5 microtonal slide-in
-    [77, 32.5, 1.65, 0.96],    // F5 haunting lament
-    [76, 34.25, 0.95, 0.9],    // E5
-    [79, 35.25, 0.95, 0.94],   // G5 soaring peak
-    [78, 36.25, 0.9, 0.92],    // F#5 Middle Eastern hijaz color
-    [74, 37.25, 1.35, 0.95],   // D5
-    [72, 38.625, 0.625, 0.86], // C5
-    [70, 39.25, 0.9, 0.88],    // Bb4
-    [69, 40.25, 3.25, 0.92],   // A4 raw desolate vibrato
-    [73, 43.625, 0.375, 0.76], // C#5 Middle Eastern ornament
-    [69, 44.0, 0.75, 0.82],    // A4
-    [70, 44.75, 0.5, 0.74],    // Bb4 sigh
-    [69, 45.25, 1.4, 0.78],    // A4
-    [71, 46.75, 0.4, 0.68],    // B4 grace
-    [69, 47.25, 1.0, 0.72]     // A4 fade into Mizmar
+    [74, 32.15, 0.35, 0.62], // D5 gentle slide-in
+    [77, 32.5, 1.65, 0.94],  // F5 piercing desolate cry
+    [76, 34.15, 1.05, 0.88], // E5 sigh down
+    [79, 35.25, 0.92, 0.92], // G5 soaring cry
+    [78, 36.18, 1.0, 0.88],  // F#5 dramatic half-step fall
+    [74, 37.22, 1.28, 0.9],  // D5
+    [72, 38.52, 0.72, 0.84], // C5
+    [70, 39.26, 1.02, 0.86], // Bb4
+    [69, 40.3, 1.85, 0.74]   // A4 fading gently into valley silence (32.4s..36.9s stays completely open!)
   );
 
-  // Atmospheric dark drone & sparse war-zone drum echoes under Kamancheh
-  tacticalPulse.push([38, 32, 7.8, 0.56], [45, 40, 7.8, 0.52]);
+  darkAmbience.push([38, 32.0, 15.8, 0.46]);
   drums.push(
-    [36, 32, 0.7, 0.92],
-    [49, 32, 2.4, 0.74],
-    [45, 34.25, 0.35, 0.58],
-    [36, 36, 0.6, 0.72],
-    [45, 38.5, 0.35, 0.54],
-    [36, 40, 0.6, 0.76],
-    [48, 43.75, 0.25, 0.52],
-    [36, 44, 0.6, 0.66],
-    [45, 47.5, 0.35, 0.56]
+    [36, 32.0, 1.0, 0.92],
+    [49, 32.0, 2.2, 0.62],
+    [36, 32.65, 0.8, 0.76],
+    [36, 38.5, 0.9, 0.7],
+    [36, 42.5, 0.9, 0.74],
+    [45, 43.0, 0.5, 0.56],
+    [36, 46.2, 0.9, 0.72]
   );
 
   // ===========================================================================
-  // SECTION 3: BARS 13–17 (Beats 48..68 | 0:36.9–0:52.3) — DESERT MIZMAR SOLO
-  // Exact tracked desert call: D5–A4–F#4–D5 -> searing A4/A5 wail -> G4 -> C5–D5–F#4–A4 -> C5–E5–D5–A4–F#4 -> A4
+  // SECTION 3: BARS 13–17 (Beats 48..68 | 0:36.9–0:52.3) — DESOLATE REED & DRONE
+  // Continuous warm D3+A3 drone underneath ONLY 5 slow, haunting sustained Middle Eastern reed notes
   // ===========================================================================
+  darkAmbience.push(
+    [50, 48.0, 19.2, 0.48], // D3 hurdy-gurdy / duduk drone
+    [57, 48.0, 19.2, 0.36], // A3 fifth drone
+    [38, 48.0, 19.2, 0.48]  // D2 deep foundation
+  );
   mizmar.push(
-    [74, 48.25, 0.75, 0.86],   // D5 opening war-zone call
-    [69, 49.0, 0.5, 0.82],     // A4
-    [66, 49.5, 0.45, 0.78],    // F#4 hijaz turn
-    [74, 50.0, 0.5, 0.9],      // D5
-    [69, 50.5, 1.5, 0.94],     // A4 raw reed wail
-    [81, 52.0, 0.5, 0.86],     // A5 overblown harmonic cry
-    [74, 52.5, 0.75, 0.9],     // D5
-    [69, 53.25, 0.75, 0.88],   // A4
-    [75, 54.0, 0.9, 0.84],     // Eb5 Phrygian sting
-    [74, 55.0, 0.5, 0.88],     // D5
-    [69, 55.5, 2.5, 0.96],     // A4 sustained desert siren
-    [74, 58.0, 0.5, 0.86],     // D5
-    [67, 58.5, 1.5, 0.9],      // G4
-    [72, 60.0, 0.5, 0.88],     // C5
-    [74, 60.5, 0.6, 0.86],     // D5
-    [66, 61.125, 0.45, 0.8],   // F#4
-    [69, 61.625, 0.45, 0.84],  // A4
-    [72, 62.125, 0.45, 0.88],  // C5
-    [76, 62.625, 0.375, 0.86], // E5
-    [74, 63.0, 0.45, 0.9],     // D5
-    [69, 63.5, 0.65, 0.88],    // A4
-    [66, 64.25, 0.5, 0.82],    // F#4
-    [69, 64.875, 2.25, 0.76]   // A4 breath into Modern Warfare orchestral entry
+    [62, 48.35, 1.9, 0.72],  // D4 emerging gently
+    [69, 50.4, 7.6, 0.86],   // A4 long desolate 6-second desert cry
+    [67, 58.35, 1.9, 0.8],   // G4 mournful step down
+    [74, 60.4, 1.6, 0.78],   // D5 brief cry
+    [69, 62.1, 4.4, 0.72]    // A4 dissolving into quiet breath before 52.3s orchestral entry
   );
-
-  tacticalPulse.push([38, 48, 7.8, 0.54], [45, 56, 7.8, 0.52], [38, 64, 3.75, 0.66]);
   drums.push(
-    [36, 48, 0.65, 0.78],
-    [45, 52, 0.45, 0.58],
-    [36, 56, 0.65, 0.74],
-    [45, 60, 0.45, 0.56],
-    [36, 64, 0.65, 0.78],
-    [45, 66.5, 0.25, 0.66],
-    [48, 66.75, 0.25, 0.72],
-    [45, 67, 0.25, 0.78],
-    [38, 67.25, 0.25, 0.84],
-    [36, 67.5, 0.25, 0.9],
-    [38, 67.75, 0.25, 0.94]
+    [36, 48.0, 0.9, 0.76],
+    [36, 56.0, 0.9, 0.68],
+    [36, 64.0, 0.9, 0.72],
+    [45, 67.25, 0.4, 0.68],
+    [36, 67.65, 0.4, 0.82]
   );
 
   // ===========================================================================
-  // HELPER: CORE 4-BAR MODERN WARFARE THEME (F–E–G–F#–D–C–Bb–A)
+  // HELPER: CORE 4-BAR MODERN WARFARE SYMPHONIC THEME
   // ===========================================================================
   const emitThemeCycle = (
     startBeat: number,
-    variant: 'low1' | 'low2' | 'high3' | 'climax1' | 'climax2' | 'finale1'
+    variant: 'stmt1' | 'stmt2' | 'stmt3' | 'climax1' | 'climax2' | 'finale1'
   ) => {
-    const isHigh = variant === 'high3' || variant === 'climax1' || variant === 'climax2' || variant === 'finale1';
     const isClimax = variant === 'climax1' || variant === 'climax2' || variant === 'finale1';
-    const velBase = isClimax ? 0.94 : variant === 'high3' ? 0.88 : 0.82;
+    const hasHighViolins = variant === 'stmt3' || isClimax;
+    const vMain = isClimax ? 0.94 : variant === 'stmt3' ? 0.88 : variant === 'stmt2' ? 0.84 : 0.78;
     const b = startBeat;
 
-    const melMain: [number, number, number, number][] = [
-      [65, 0.5, 1.85, velBase],         // F4
-      [64, 2.5, 0.95, velBase * 0.95],  // E4
-      [67, 3.5, 0.95, velBase * 1.02],  // G4
-      [66, 4.5, 0.95, velBase],         // F#4
-      [62, 5.5, 0.95, velBase * 0.96],  // D4
-      [variant === 'high3' ? 63 : 60, 6.5, 0.95, velBase * 0.95], // C4 (Eb4 Phrygian twist in Bar 27)
-      [58, 7.5, 0.95, velBase * 0.98],  // Bb3
+    // 7-note iconic main motif (legato slight 0.08-beat overlap so strings sing continuously!)
+    const motif: [number, number, number, number][] = [
+      [65, 0.4, 2.08, vMain],         // F (long noble opening)
+      [64, 2.45, 1.05, vMain * 0.94], // E
+      [67, 3.45, 1.08, vMain * 1.0],  // G
+      [66, 4.48, 1.04, vMain * 0.96], // F# (signature MW4 chromatic lift!)
+      [62, 5.48, 1.04, vMain * 0.95], // D
+      [variant === 'stmt3' ? 63 : 60, 6.48, 1.04, vMain * 0.93], // C (Eb Phrygian turn on Statement 3!)
+      [58, 7.48, 1.08, vMain * 0.96], // Bb
     ];
 
-    if (variant === 'low1') {
-      melMain.push(
-        [62, 8.5, 0.5, velBase * 0.9],
-        [64, 9.0, 2.9, velBase * 0.96],
-        [64, 12.0, 2.5, velBase * 0.88],
-        [62, 14.5, 0.75, velBase * 0.84],
-        [57, 15.25, 0.75, velBase * 0.82]
+    // Phrase cadence across Bars +2..+3 (Beats +8.5..+16) — warm lush orchestral resolutions!
+    const tail: [number, number, number, number][] = [];
+    if (variant === 'stmt1') {
+      // Warm deep A3 -> gentle open fifth/ninth string swell (NOT a shrill lonely E4!)
+      tail.push(
+        [57, 8.5, 4.0, vMain * 0.92],  // A3 warm cello/horn resolution
+        [62, 12.5, 1.8, vMain * 0.82], // D4 gentle breath
+        [57, 14.3, 1.7, vMain * 0.78]  // A3
       );
-    } else if (variant === 'low2') {
-      melMain.push(
-        [62, 8.5, 0.5, velBase * 0.92],
-        [69, 9.0, 3.4, velBase * 0.98],
-        [66, 13.0, 2.4, velBase * 0.94],
-        [69, 15.5, 0.5, velBase * 0.88]
+      // Warm inner harmony pad on D3 + E3 + A3
+      strings.push([50, b + 8.5, 7.2, 0.56], [52, b + 9.0, 5.5, 0.42]);
+    } else if (variant === 'stmt2') {
+      // Noble A3 -> radiant warm D-major F#3/F#4 orchestral lift
+      tail.push(
+        [57, 8.5, 4.0, vMain * 0.94],
+        [54, 12.5, 3.3, vMain * 0.9]
       );
-    } else if (variant === 'high3') {
-      melMain.push(
-        [62, 8.5, 1.8, velBase * 0.96],
-        [69, 10.5, 1.9, velBase * 0.98],
-        [70, 12.5, 1.9, velBase * 0.96],
-        [67, 14.5, 1.5, velBase * 0.94]
+      strings.push([62, b + 8.5, 4.0, 0.62], [66, b + 12.5, 3.2, 0.64]);
+    } else if (variant === 'stmt3') {
+      // High strings descend D4 -> A3 -> Bb3 -> G3 (deeply emotional Gm turnaround)
+      tail.push(
+        [62, 8.5, 2.0, vMain * 0.95],
+        [57, 10.5, 2.0, vMain * 0.94],
+        [58, 12.5, 2.0, vMain * 0.95],
+        [55, 14.5, 1.5, vMain * 0.92]
       );
     } else if (variant === 'finale1') {
-      melMain.push(
-        [69, 8.5, 3.4, velBase],
-        [69, 12.0, 0.9, velBase * 0.96],
-        [72, 13.0, 1.0, velBase],
-        [75, 14.0, 0.9, velBase],
-        [77, 15.0, 0.45, velBase],
-        [79, 15.5, 0.5, velBase]
+      // Drop 3 soaring climb matching original 157s–163s: radiant A4/F#4 -> soaring Phrygian Eb5 -> D5 -> Bb4
+      tail.push(
+        [69, 8.5, 3.8, vMain * 0.96],
+        [75, 12.5, 2.0, vMain * 0.98],
+        [74, 14.5, 0.75, vMain * 0.94],
+        [70, 15.25, 0.8, vMain * 0.96]
       );
+      strings.push([66, b + 8.5, 3.8, 0.68], [63, b + 12.5, 2.0, 0.66]);
     } else {
-      melMain.push(
-        [69, 8.5, 3.4, velBase],
-        [69, 12.0, 2.0, velBase * 0.98],
-        [76, 14.0, 1.9, velBase]
+      // Climax 1 & 2 (Bars 42–49): Monumental soaring A4 + E5 brass & string hold
+      tail.push(
+        [69, 8.5, 4.0, vMain],
+        [69, 12.5, 1.5, vMain * 0.96],
+        [76, 14.0, 1.95, vMain * 0.98]
       );
     }
 
-    for (const [m, off, d, v] of melMain) {
-      // Aggressive Electric Cello carries the gritty low/mid MW4 signature voice!
-      electricCello.push([m - (isHigh ? 12 : 12), b + off, d, v * (isClimax ? 0.96 : 0.9)]);
-      if (!isHigh) {
-        electricCello.push([m, b + off, d, v * 0.78]);
+    const fullLine = [...motif, ...tail];
+    for (const [m, off, d, v] of fullLine) {
+      // Statement 1 & 2: warm deep cello+viola strings + silky French horn/brass (NO harsh buzz!)
+      const stringPitch = variant === 'stmt1' ? m - 12 : m;
+      strings.push([stringPitch, b + off, d, v * 0.94]);
+      if (variant === 'stmt2') {
+        strings.push([m - 12, b + off, d, v * 0.84]);
       }
-      brass.push([m, b + off, d, v]);
-      strings.push([m - (isHigh ? 0 : 12), b + off, d + 0.1, v * 0.88]);
-      if (isHigh) {
-        strings.push([m + 12, b + off, d + 0.1, v * (isClimax ? 0.94 : 0.84)]);
+      if (hasHighViolins) {
+        strings.push([m + 12, b + off, d, v * (isClimax ? 0.92 : 0.78)]);
+        strings.push([m - 12, b + off, d, v * 0.82]);
       }
+      // Warm French horn / brass doubling
+      brass.push([variant === 'stmt1' ? m - 12 : m, b + off, d, v * (isClimax ? 0.86 : 0.78)]);
       if (isClimax) {
-        brass.push([m + 12, b + off, d, v * 0.72]);
+        electricCello.push([m - 12, b + off, d, v * 0.72]);
       }
       if (variant === 'finale1') {
-        mizmar.push([m + 12, b + off, d, Math.min(1, v * 0.96)]);
+        // Keep mizmar in its warm resonant register (unison m, not screeching m+12!)
+        mizmar.push([m, b + off, d, v * 0.5]);
       }
     }
 
-    // Bass & Harmonic Foundation across the 4 bars
+    // Lush deep contrabass / bass harmonic progression
     const bassProg: [number, number, number][] =
-      variant === 'high3'
+      variant === 'stmt3'
         ? [
             [38, 0, 3.5], [43, 3.5, 1.0],
             [42, 4.5, 1.0], [38, 5.5, 1.0], [39, 6.5, 1.0], [34, 7.5, 1.0],
-            [38, 8.5, 3.5], [34, 12.0, 2.5], [43, 14.5, 1.5],
+            [38, 8.5, 3.8], [34, 12.3, 2.2], [43, 14.5, 1.5],
           ]
         : [
             [38, 0, 1.5], [41, 1.5, 1.0], [45, 2.5, 1.0], [43, 3.5, 1.0],
             [42, 4.5, 1.0], [38, 5.5, 1.0], [36, 6.5, 1.0], [34, 7.5, 1.0],
-            [38, 8.5, 3.5], [45, 12.0, 2.5], [variant === 'low2' ? 42 : 45, 14.5, 1.5],
+            [38, 8.5, 4.0], [variant === 'stmt1' ? 36 : 45, 12.5, 2.0], [variant === 'stmt1' ? 43 : 42, 14.5, 1.5],
           ];
 
     for (const [bm, off, d] of bassProg) {
+      // Smooth orchestral low-string foundation in Statements 1 & 2
+      strings.push([bm, b + off, d + 0.1, variant === 'stmt1' ? 0.82 : 0.88]);
       if (isClimax) {
         const steps = Math.max(1, Math.round(d * 2));
         for (let s = 0; s < steps; s++) {
-          hybridBass.push([bm, b + off + s * 0.5, 0.42, s === 0 ? 0.96 : 0.8]);
+          hybridBass.push([bm, b + off + s * 0.5, 0.44, s === 0 ? 0.92 : 0.76]);
         }
-      } else {
-        hybridBass.push([bm, b + off, d, variant === 'high3' ? 0.86 : 0.78]);
+      } else if (variant === 'stmt3') {
+        // Statement 3 introduces gentle pulsing low bass undercurrent
+        const steps = Math.max(1, Math.round(d * 2));
+        for (let s = 0; s < steps; s++) {
+          hybridBass.push([bm, b + off + s * 0.5, 0.44, s === 0 ? 0.68 : 0.54]);
+        }
       }
     }
 
-    braam.push(
-      [38, b, 2.4, isClimax ? 0.98 : 0.84],
-      [34, b + 7.5, 1.2, isClimax ? 0.92 : 0.74],
-      [38, b + 8.5, 2.4, isClimax ? 0.95 : 0.8]
-    );
+    // Braam ONLY on downbeat anchors in climax (not cluttering lyrical statements!)
+    if (isClimax) {
+      braam.push([38, b, 2.5, 0.92], [34, b + 7.5, 1.2, 0.86], [38, b + 8.5, 2.5, 0.9]);
+    } else if (variant === 'stmt1' || variant === 'stmt2') {
+      braam.push([38, b, 2.2, 0.58]);
+    }
 
-    if (variant === 'high3' || isClimax) {
-      const cVel = isClimax ? 0.88 : 0.56;
+    // Warm dark choir enters softly on Statement 3, full grandeur in Climax
+    if (variant === 'stmt3' || isClimax) {
+      const cVel = isClimax ? 0.84 : 0.44;
       addChord(choir, [50, 57, 62, 65], b, 3.5, cVel);
       addChord(choir, [55, 58, 62, 67], b + 3.5, 1.0, cVel);
       addChord(choir, [50, 54, 57, 62], b + 4.5, 2.0, cVel);
-      addChord(choir, variant === 'high3' ? [51, 55, 58, 63] : [48, 55, 60, 64], b + 6.5, 1.0, cVel);
+      addChord(choir, variant === 'stmt3' ? [51, 55, 58, 63] : [48, 55, 60, 64], b + 6.5, 1.0, cVel);
       addChord(choir, [46, 53, 58, 62], b + 7.5, 1.0, cVel);
-      addChord(choir, [45, 52, 57, 64], b + 8.5, 7.2, cVel * 1.04);
+      addChord(choir, [45, 52, 57, 64], b + 8.5, 7.2, cVel);
     }
 
-    // Driving Staccato Strings + Tactical Synth Pulse
-    const staccStep = isClimax ? 0.25 : 0.5;
-    const totalSteps = Math.round(16 / staccStep);
-    for (let s = 0; s < totalSteps; s++) {
-      const off = s * staccStep;
-      const root =
-        off < 3.5 ? 50 : off < 4.5 ? 55 : off < 6.5 ? 50 : off < 7.5 ? (variant === 'high3' ? 51 : 48) : off < 8.5 ? 46 : off < 12 ? 50 : 45;
-      const patternPitch = s % 4 === 0 ? root : s % 4 === 2 ? root + 7 : root + 12;
-      staccato.push([
-        patternPitch,
-        b + off,
-        staccStep * 0.72,
-        (s % 4 === 0 ? 0.82 : 0.64) * (isClimax ? 1.05 : 0.8),
-      ]);
-      if (isClimax && s % 2 === 0) {
-        tacticalPulse.push([root - 12, b + off, 0.34, s % 4 === 0 ? 0.8 : 0.62]);
+    // Staccato strings ONLY in Climax (zero distracting metronome buzz in lyrical Statements 1-3!)
+    if (isClimax) {
+      for (let s = 0; s < 32; s++) {
+        const off = s * 0.5;
+        const root = off < 3.5 ? 50 : off < 6.5 ? 50 : off < 8.5 ? 46 : off < 12.5 ? 50 : 45;
+        staccato.push([root + (s % 2 === 0 ? 0 : 7), b + off, 0.32, s % 2 === 0 ? 0.72 : 0.56]);
       }
     }
 
-    // Industrial War Drums across the 4-bar cycle
+    // Cinematic War Drums tailored per section intensity
     for (let barIdx = 0; barIdx < 4; barIdx++) {
       const bb = b + barIdx * 4;
       if (isClimax) {
         drums.push(
-          [36, bb, 0.5, 1.0],
-          [42, bb + 0.25, 0.12, 0.58],
-          [38, bb + 0.5, 0.3, 0.86],
-          [45, bb + 0.75, 0.25, 0.84],
-          [36, bb + 1.0, 0.45, 0.94],
-          [42, bb + 1.25, 0.12, 0.56],
-          [38, bb + 1.5, 0.35, 0.92],
-          [51, bb + 1.5, 0.4, 0.78], // Heavy Steel Anvil
-          [48, bb + 1.75, 0.25, 0.84],
-          [36, bb + 2.0, 0.5, 0.98],
-          [45, bb + 2.25, 0.25, 0.82],
-          [38, bb + 2.5, 0.35, 0.92],
-          [36, bb + 2.75, 0.35, 0.88],
-          [36, bb + 3.0, 0.45, 0.96],
-          [51, bb + 3.0, 0.4, 0.8],
-          [45, bb + 3.25, 0.25, 0.86],
-          [38, bb + 3.5, 0.3, 0.94],
-          [48, bb + 3.75, 0.25, 0.88]
+          [36, bb, 0.8, 1.0],
+          [38, bb + 0.75, 0.35, 0.8],
+          [36, bb + 1.5, 0.7, 0.94],
+          [38, bb + 2.0, 0.4, 0.88],
+          [51, bb + 2.0, 0.5, 0.66],
+          [36, bb + 2.75, 0.6, 0.92],
+          [45, bb + 3.25, 0.4, 0.82],
+          [38, bb + 3.5, 0.35, 0.88],
+          [48, bb + 3.75, 0.3, 0.76]
         );
-        if (barIdx === 0) {
-          drums.push([49, bb, 2.5, 0.92], [46, bb, 0.9, 0.74]);
-        } else if (barIdx === 2) {
-          drums.push([46, bb, 0.9, 0.68]);
-        }
+        if (barIdx === 0) drums.push([49, bb, 2.5, 0.88], [46, bb, 1.0, 0.62]);
       } else {
+        // Stately, deep, unhurried orchestral war drums (never frantic!)
         drums.push(
-          [36, bb, 0.55, 0.92],
-          [45, bb + 0.5, 0.3, 0.7],
-          [42, bb + 1.0, 0.12, 0.48],
-          [38, bb + 1.5, 0.35, 0.78],
-          [36, bb + 2.0, 0.5, 0.88],
-          [45, bb + 2.75, 0.3, 0.76],
-          [36, bb + 3.0, 0.45, 0.88],
-          [48, bb + 3.5, 0.25, 0.74],
-          [45, bb + 3.75, 0.25, 0.76]
+          [36, bb, 0.95, 0.92],
+          [45, bb + 1.5, 0.55, 0.72],
+          [36, bb + 2.25, 0.85, 0.86],
+          [45, bb + 3.5, 0.5, 0.74]
         );
-        if (barIdx === 0) drums.push([49, bb, 2.2, 0.8]);
+        if (barIdx === 0) drums.push([49, bb, 2.4, 0.72]);
       }
     }
   };
 
   // ===========================================================================
-  // SECTION 4: BARS 18–29 (Beats 68..116 | 0:52.3–1:29.2) — MW4 THEME x3
+  // SECTION 4: BARS 18–29 (Beats 68..116 | 0:52.3–1:29.2) — SYMPHONIC THEME x3
   // ===========================================================================
-  emitThemeCycle(68, 'low1');
-  emitThemeCycle(84, 'low2');
-  emitThemeCycle(100, 'high3');
+  emitThemeCycle(68, 'stmt1'); // 52.3s–64.6s: Pure warm cello/low strings + French horns
+  emitThemeCycle(84, 'stmt2'); // 64.6s–76.9s: Full mid-range orchestral richness -> radiant F#
+  emitThemeCycle(100, 'stmt3'); // 76.9s–89.2s: High violins soar + Eb Phrygian twist + pulsing bass
 
   // ===========================================================================
-  // SECTION 5: BARS 30–33 (Beats 116..132 | 1:29.2–1:41.5) — TACTICAL RISER
-  // Tightening 16th staccato strings, tactical synth pulse, electric cello drive & war drum roll
+  // SECTION 5: BARS 30–33 (Beats 116..132 | 1:29.2–1:41.5) — DARK TENSION RISER
+  // Tightening D low-string chug + crescendo brass/strings climbing into Drop 1
   // ===========================================================================
-  for (let i = 0; i < 64; i++) {
-    const beat = 116 + i * 0.25;
-    const progress = i / 63;
-    const vel = 0.54 + progress * 0.44;
-    const baseMidi = i < 48 ? 50 : i < 56 ? 52 : 58;
-    const stepNote = i % 4 === 0 ? baseMidi : i % 4 === 2 ? baseMidi + 7 : baseMidi + 12;
-    staccato.push([stepNote, beat, 0.19, vel]);
-    tacticalPulse.push([baseMidi - 12, beat, 0.19, 0.5 + progress * 0.45]);
-    if (i % 2 === 0) {
-      hybridBass.push([i < 56 ? 38 : 34, beat, 0.42, 0.64 + progress * 0.34]);
-      electricCello.push([baseMidi - 12, beat, 0.42, 0.6 + progress * 0.36]);
-    }
-    if (i >= 16) {
-      const drumMidi = i % 4 === 0 ? 36 : i % 2 === 0 ? 45 : 48;
-      drums.push([drumMidi, beat, 0.22, 0.56 + progress * 0.44]);
+  for (let i = 0; i < 32; i++) {
+    const beat = 116 + i * 0.5;
+    const progress = i / 31;
+    const baseMidi = i < 24 ? 38 : i < 28 ? 40 : 34; // D -> E -> Bb push
+    hybridBass.push([baseMidi, beat, 0.42, 0.6 + progress * 0.38]);
+    electricCello.push([baseMidi + 12, beat, 0.4, 0.52 + progress * 0.42]);
+    staccato.push([baseMidi + 12, beat, 0.34, 0.48 + progress * 0.42]);
+    if (i >= 8) {
+      drums.push([i % 2 === 0 ? 36 : 45, beat, 0.45, 0.52 + progress * 0.46]);
     }
   }
-  brass.push(
-    [62, 116, 4, 0.72],
-    [62, 120, 3, 0.8],
-    [58, 123, 1, 0.84],
-    [62, 124, 3, 0.88],
-    [60, 127, 1, 0.9],
-    [64, 128.5, 1.4, 0.95],
-    [65, 130, 1.9, 0.98]
-  );
-  addChord(strings, [50, 57, 62], 116, 8, 0.74);
-  addChord(strings, [50, 57, 62, 69], 124, 5.5, 0.88);
-  addChord(strings, [58, 62, 65, 70], 130, 1.9, 0.96);
-  addChord(choir, [58, 62, 65, 70], 130, 1.9, 0.9);
-  braam.push([38, 116, 3, 0.78], [38, 124, 3, 0.88], [34, 130, 1.9, 0.96]);
+  // Dramatic rising sustained tension chords
+  addChord(strings, [50, 57, 62], 116, 8.0, 0.7);
+  addChord(strings, [50, 57, 62, 69], 124, 4.0, 0.84);
+  addChord(strings, [52, 59, 64, 71], 128, 2.0, 0.9);
+  addChord(strings, [58, 62, 65, 70], 130, 1.95, 0.96);
+  brass.push([50, 116, 8.0, 0.64], [57, 124, 4.0, 0.8], [64, 128, 2.0, 0.9], [65, 130, 1.95, 0.96]);
+  braam.push([38, 124, 3.8, 0.78], [34, 130, 1.95, 0.96]);
   drums.push(
-    [36, 130, 0.5, 0.98],
-    [38, 130.5, 0.35, 0.95],
-    [36, 131, 0.4, 1.0],
-    [38, 131.25, 0.25, 0.96],
-    [45, 131.5, 0.25, 0.98],
-    [46, 131.75, 0.4, 0.92]
+    [36, 130, 0.6, 0.96],
+    [38, 130.5, 0.4, 0.9],
+    [36, 131, 0.5, 1.0],
+    [38, 131.5, 0.4, 0.96],
+    [46, 131.75, 0.6, 0.82]
   );
 
   // ===========================================================================
   // SECTION 6: BARS 34–41 (Beats 132..164 | 1:41.5–2:06.2) — DROP 1 INDUSTRIAL RIFF
-  // Ferocious distorted electric cello + Braam + tactical drums (D–A–D–Eb -> F -> G x4!)
+  // Clean, brutal, spacious Modern Warfare syncopated riff: D -> Eb -> D -> F -> G (x4)
+  // Zero melodic/choir clutter — pure heavy drums, distorted cello, hybrid bass & Braam!
   // ===========================================================================
   for (let rep = 0; rep < 4; rep++) {
     const rb = 132 + rep * 8;
     const isLast = rep === 3;
 
-    // Bar +0: Syncopated distorted Electric Cello & Braam assault
-    braam.push(
-      [38, rb, 1.2, 1.0],
-      [38, rb + 1.5, 0.85, 0.96],
-      [38, rb + 2.5, 0.9, 0.98],
-      [39, rb + 3.5, 0.45, 0.92]
-    );
-    electricCello.push(
-      [38, rb, 0.95, 1.0], [50, rb, 0.95, 0.94],
-      [57, rb + 0.5, 0.5, 0.94],
-      [38, rb + 1.5, 0.8, 0.98], [50, rb + 1.5, 0.8, 0.92],
-      [45, rb + 2.5, 0.8, 0.98], [50, rb + 2.5, 0.8, 0.92],
-      [51, rb + 3.5, 0.45, 0.94]
-    );
-    brass.push(
-      [50, rb, 0.9, 0.94], [57, rb, 0.9, 0.9],
-      [62, rb + 0.5, 0.5, 0.92],
-      [50, rb + 1.5, 0.75, 0.92], [62, rb + 1.5, 0.75, 0.88],
-      [57, rb + 2.5, 0.75, 0.94], [62, rb + 2.5, 0.75, 0.9],
-      [63, rb + 3.5, 0.45, 0.9]
-    );
+    // Exact acoustic-mapped riff rhythm: 0.0 D2 -> 1.5 Eb2 -> 2.5 D2 -> 4.0 D2 -> 5.8 F2 -> 7.2 G2
+    const riffHits: [number, number, number, number][] = isLast
+      ? [
+          [38, 0.0, 1.2, 1.0],
+          [39, 1.5, 0.85, 0.94],
+          [38, 2.5, 1.2, 0.96],
+          [38, 4.0, 0.95, 0.96],
+          [39, 5.0, 0.95, 0.96],
+          [45, 6.0, 1.95, 1.0], // Monumental A surge into Drop 2!
+        ]
+      : [
+          [38, 0.0, 1.2, 1.0],
+          [39, 1.5, 0.85, 0.94],
+          [38, 2.5, 1.2, 0.96],
+          [38, 4.0, 1.5, 0.92],
+          [41, 5.85, 1.2, 1.0], // Iconic F2 slam!
+          [43, 7.2, 0.75, 0.98], // Iconic G2 punch!
+        ];
 
-    if (!isLast) {
-      braam.push(
-        [38, rb + 4.0, 1.4, 0.94],
-        [41, rb + 6.0, 1.35, 1.0],  // F2 impact
-        [43, rb + 7.5, 0.5, 0.98]   // G2 punch
-      );
-      electricCello.push(
-        [50, rb + 4.0, 0.9, 0.94],
-        [51, rb + 5.0, 0.75, 0.92],
-        [41, rb + 6.0, 1.35, 1.0], [53, rb + 6.0, 1.35, 0.96],
-        [43, rb + 7.5, 0.5, 1.0], [55, rb + 7.5, 0.5, 0.96]
-      );
-      brass.push(
-        [62, rb + 4.0, 0.9, 0.92],
-        [63, rb + 5.0, 0.75, 0.9],
-        [65, rb + 6.0, 1.35, 0.98], [60, rb + 6.0, 1.35, 0.9],
-        [67, rb + 7.5, 0.5, 1.0], [62, rb + 7.5, 0.5, 0.92]
-      );
-    } else {
-      braam.push(
-        [38, rb + 4.0, 0.9, 0.96],
-        [39, rb + 5.0, 0.9, 0.96],
-        [45, rb + 6.0, 1.9, 1.0]
-      );
-      electricCello.push(
-        [51, rb + 4.0, 0.9, 0.96],
-        [54, rb + 4.5, 0.5, 0.94],
-        [45, rb + 6.0, 1.9, 1.0], [57, rb + 6.0, 1.9, 0.98]
-      );
-      brass.push(
-        [63, rb + 4.0, 0.9, 0.94],
-        [66, rb + 4.5, 0.5, 0.92],
-        [69, rb + 6.0, 1.9, 1.0], [64, rb + 6.0, 1.9, 0.94],
-        [76, rb + 6.5, 1.4, 0.96]
-      );
-      addChord(choir, [45, 52, 57, 64, 69], rb + 6.0, 1.9, 0.92);
+    // Ferocious Modern Warfare Drop 1: relentless 16th-note industrial drum/bass assault + D-Eb-D-F-G slams
+    for (const [m, off, d, v] of riffHits) {
+      braam.push([m, rb + off, d, v * 0.84]);
+      electricCello.push([m, rb + off, d, v], [m + 7, rb + off, d, v * 0.76], [m + 12, rb + off, d, v * 0.86]);
+      brass.push([m + 12, rb + off, d, v * 0.78]);
     }
-
+    // High-energy driving 8th/16th industrial chug underneath the Drop 1 slams
     for (let s = 0; s < 32; s++) {
       const off = s * 0.25;
       const curRoot =
-        off < 3.5 ? 38 : off < 4.0 ? 39 : off < 6.0 ? 38 : isLast ? 45 : off < 7.5 ? 41 : 43;
+        off < 1.5 ? 38 : off < 2.5 ? 39 : off < 5.85 ? 38 : isLast ? (off < 6.0 ? 39 : 45) : off < 7.2 ? 41 : 43;
       if (s % 2 === 0) {
-        hybridBass.push([curRoot, rb + off, 0.42, s % 4 === 0 ? 0.98 : 0.84]);
-        tacticalPulse.push([curRoot, rb + off, 0.34, s % 4 === 0 ? 0.86 : 0.68]);
+        hybridBass.push([curRoot, rb + off, 0.36, s % 4 === 0 ? 0.96 : 0.78]);
       }
       staccato.push([
         curRoot + 12 + (s % 4 === 0 ? 0 : s % 4 === 2 ? 7 : 12),
         rb + off,
-        0.19,
-        s % 4 === 0 ? 0.9 : 0.72,
+        0.18,
+        s % 4 === 0 ? 0.82 : 0.64,
       ]);
     }
+    if (isLast) {
+      addChord(strings, [45, 52, 57, 64, 69], rb + 6.0, 1.95, 0.94);
+      addChord(choir, [45, 52, 57, 64, 69], rb + 6.0, 1.95, 0.86);
+    }
 
+    // Relentless Modern Warfare industrial war-drum assault (16th-note drive + massive backbeat snare & anvils!)
     for (let bIdx = 0; bIdx < 2; bIdx++) {
       const db = rb + bIdx * 4;
       drums.push(
-        [36, db, 0.5, 1.0],
-        [45, db + 0.25, 0.25, 0.84],
-        [36, db + 0.5, 0.4, 0.94],
-        [38, db + 0.5, 0.3, 0.88],
-        [48, db + 0.75, 0.25, 0.84],
-        [36, db + 1.0, 0.45, 0.94],
-        [42, db + 1.25, 0.12, 0.6],
-        [38, db + 1.5, 0.35, 0.94],
-        [51, db + 1.5, 0.4, 0.84],
-        [45, db + 1.75, 0.25, 0.84],
-        [36, db + 2.0, 0.5, 0.98],
-        [45, db + 2.25, 0.25, 0.82],
-        [38, db + 2.5, 0.35, 0.94],
-        [36, db + 2.75, 0.35, 0.9],
-        [36, db + 3.0, 0.45, 0.96],
-        [51, db + 3.0, 0.4, 0.84],
-        [48, db + 3.25, 0.25, 0.86],
-        [38, db + 3.5, 0.3, 0.96],
-        [45, db + 3.75, 0.25, 0.88]
+        [36, db + 0.0, 0.75, 1.0],
+        [45, db + 0.25, 0.25, 0.76],
+        [36, db + 0.5, 0.6, 0.92],
+        [48, db + 0.75, 0.25, 0.78],
+        [38, db + 1.0, 0.4, 0.96], // Explosive heavy military snare backbeat
+        [51, db + 1.0, 0.45, 0.76],
+        [45, db + 1.25, 0.25, 0.76],
+        [36, db + 1.5, 0.65, 0.95],
+        [48, db + 1.75, 0.25, 0.8],
+        [36, db + 2.0, 0.75, 0.98],
+        [45, db + 2.25, 0.25, 0.78],
+        [36, db + 2.5, 0.6, 0.92],
+        [48, db + 2.75, 0.25, 0.8],
+        [38, db + 3.0, 0.42, 0.98], // Second heavy backbeat slam
+        [51, db + 3.0, 0.45, 0.82],
+        [45, db + 3.25, 0.25, 0.82],
+        [36, db + 3.5, 0.5, 0.94],
+        [48, db + 3.75, 0.25, 0.86]
       );
-      if (bIdx === 0) drums.push([49, db, 2.2, 0.9], [46, db, 0.85, 0.74]);
-      if (bIdx === 1) drums.push([46, db + 2.0, 0.9, 0.78]);
+      if (bIdx === 0) drums.push([49, db, 2.2, 0.86], [46, db, 0.95, 0.74]);
+      if (bIdx === 1) drums.push([46, db + 1.85, 0.95, 0.78]);
     }
   }
 
@@ -603,149 +463,140 @@ export function buildEpicSuonaWarDrumsReplica(): ScoreProject {
   // ===========================================================================
   emitThemeCycle(196, 'finale1');
 
+  // Bars 54–57: Ultimate Harmonic Surge (matched to 163.1s–175.4s: Dm -> Bb -> Dm -> C -> D/A -> Bb -> Cm -> A7 E5!)
   const finaleLead: [number, number, number, number][] = [
-    [65, 212.5, 1.9, 0.98],   // F4
-    [70, 214.5, 1.45, 1.0],   // Bb4 soaring leap
-    [63, 216.0, 0.45, 0.94],  // Eb4
-    [66, 216.5, 0.5, 0.96],   // F#4
-    [65, 217.0, 1.35, 0.96],  // F4
-    [72, 218.5, 0.9, 0.98],   // C5
-    [70, 219.5, 0.5, 0.96],   // Bb4
-    [69, 220.5, 1.9, 1.0],    // A4
-    [70, 222.5, 1.9, 1.0],    // Bb4 climbing
-    [72, 224.5, 1.9, 1.0],    // C5
-    [73, 226.5, 1.4, 1.0],    // C#5 leading tone surge
+    [65, 212.2, 2.25, 0.9],   // F4 -> soaring F5
+    [70, 214.45, 1.55, 0.92], // Bb4 lift
+    [66, 216.0, 0.95, 0.88],  // F#4 dramatic tension
+    [65, 217.0, 1.45, 0.9],   // F4
+    [72, 218.5, 0.95, 0.92],  // C5
+    [70, 219.5, 0.6, 0.9],    // Bb4
+    [69, 220.2, 1.25, 0.94],  // A4
+    [74, 221.45, 1.0, 0.94],  // D5 heroic swell
+    [70, 222.45, 1.0, 0.95],  // Bb4
+    [74, 223.45, 1.0, 0.96],  // D5
+    [75, 224.45, 1.0, 0.96],  // Eb5 Phrygian surge
+    [77, 225.45, 1.0, 0.96],  // F5
+    [76, 226.45, 1.55, 0.98], // E5 monumental A7 dominant peak (exact 174.15s original climax!)
   ];
   for (const [m, beat, d, v] of finaleLead) {
-    electricCello.push([m - 12, beat, d, v], [m, beat, d, v * 0.88]);
-    brass.push([m, beat, d, v], [m + 12, beat, d, v * 0.84]);
-    strings.push([m, beat, d + 0.1, v * 0.92], [m + 12, beat, d + 0.1, v * 0.96]);
-    mizmar.push([m + 12, beat, d, Math.min(1, v)]);
+    strings.push([m, beat, d + 0.08, v * 0.84], [m + 12, beat, d + 0.08, v * 0.86]);
+    brass.push([m, beat, d, v * 0.86]);
+    electricCello.push([m - 12, beat, d, v * 0.74]);
+    mizmar.push([m, beat, d, v * 0.44]);
     if (beat >= 220) {
-      kamancheh.push([m + 12, beat, d, 0.9]);
+      kamancheh.push([m, beat, d, 0.56]);
     }
   }
 
-  addChord(choir, [50, 57, 62, 65], 212, 2.5, 0.94);
-  addChord(choir, [46, 53, 58, 62, 70], 214.5, 1.5, 0.98);
-  addChord(choir, [50, 57, 62, 65], 216, 2.5, 0.94);
-  addChord(choir, [48, 55, 60, 67], 218.5, 1.5, 0.96);
-  addChord(choir, [45, 52, 57, 64, 69], 220, 2.5, 0.98);
-  addChord(choir, [46, 53, 58, 65, 70], 222.5, 2.0, 1.0);
-  addChord(choir, [48, 55, 60, 67, 72], 224.5, 2.0, 1.0);
-  addChord(choir, [45, 52, 57, 61, 67, 73], 226.5, 1.5, 1.0);
+  addChord(choir, [50, 57, 62, 65], 212, 2.45, 0.78);
+  addChord(choir, [46, 53, 58, 62, 70], 214.5, 1.5, 0.82);
+  addChord(choir, [50, 57, 62, 65], 216, 2.45, 0.78);
+  addChord(choir, [48, 55, 60, 67], 218.5, 1.5, 0.82);
+  addChord(choir, [45, 52, 57, 64, 69], 220, 2.45, 0.84);
+  addChord(choir, [46, 53, 58, 65, 70], 222.5, 2.0, 0.86);
+  addChord(choir, [48, 55, 60, 67, 72], 224.5, 2.0, 0.88);
+  addChord(choir, [45, 52, 57, 61, 67, 76], 226.5, 1.5, 0.9);
 
   braam.push(
-    [38, 212, 2.4, 0.98],
-    [34, 214.5, 1.4, 0.98],
-    [38, 216, 2.4, 0.98],
-    [36, 218.5, 1.4, 0.96],
-    [45, 220, 2.4, 1.0],
-    [34, 222.5, 2.0, 1.0],
-    [36, 224.5, 2.0, 1.0],
-    [45, 226.5, 1.5, 1.0]
+    [38, 212, 2.3, 0.82],
+    [34, 214.5, 1.4, 0.82],
+    [38, 216, 2.3, 0.82],
+    [36, 218.5, 1.4, 0.82],
+    [45, 220, 2.3, 0.84],
+    [34, 222.5, 1.9, 0.86],
+    [36, 224.5, 1.9, 0.86],
+    [45, 226.5, 1.45, 0.88]
   );
 
-  for (let i = 0; i < 64; i++) {
-    const beat = 212 + i * 0.25;
+  for (let i = 0; i < 32; i++) {
+    const beat = 212 + i * 0.5;
     const root =
       beat < 214.5 ? 38 : beat < 216 ? 34 : beat < 218.5 ? 38 : beat < 220 ? 36 : beat < 222.5 ? 45 : beat < 224.5 ? 34 : beat < 226.5 ? 36 : 45;
-    staccato.push([root + 12 + (i % 4 === 0 ? 0 : i % 4 === 2 ? 7 : 12), beat, 0.19, 0.94]);
-    if (i % 2 === 0) {
-      hybridBass.push([root, beat, 0.42, 0.98]);
-      tacticalPulse.push([root, beat, 0.34, 0.88]);
-    }
+    hybridBass.push([root, beat, 0.44, 0.84]);
+    staccato.push([root + 12, beat, 0.3, 0.66]);
     if (beat >= 224) {
-      drums.push([i % 2 === 0 ? 36 : 38, beat, 0.25, 0.92 + ((beat - 224) / 4) * 0.08]);
-      if (i % 4 === 0) drums.push([51, beat, 0.35, 0.9]);
+      drums.push([i % 2 === 0 ? 36 : 38, beat, 0.4, 0.92]);
+      if (i % 2 === 0) drums.push([51, beat, 0.45, 0.7]);
     }
   }
   for (let barIdx = 0; barIdx < 3; barIdx++) {
     const db = 212 + barIdx * 4;
     drums.push(
-      [36, db, 0.5, 1.0],
-      [49, db, 2.4, 0.94],
-      [46, db, 0.95, 0.8],
-      [38, db + 0.5, 0.3, 0.92],
-      [45, db + 0.75, 0.25, 0.86],
-      [36, db + 1.0, 0.45, 0.96],
-      [38, db + 1.5, 0.35, 0.94],
-      [51, db + 1.5, 0.4, 0.88],
-      [48, db + 1.75, 0.25, 0.88],
-      [36, db + 2.0, 0.5, 1.0],
-      [45, db + 2.25, 0.25, 0.84],
-      [38, db + 2.5, 0.35, 0.96],
-      [36, db + 2.75, 0.35, 0.92],
-      [36, db + 3.0, 0.45, 0.98],
-      [51, db + 3.0, 0.4, 0.9],
-      [45, db + 3.25, 0.25, 0.88],
-      [38, db + 3.5, 0.3, 0.98],
-      [48, db + 3.75, 0.25, 0.92]
+      [36, db, 0.8, 0.96],
+      [49, db, 2.4, 0.86],
+      [46, db, 1.0, 0.64],
+      [38, db + 0.75, 0.4, 0.82],
+      [36, db + 1.5, 0.7, 0.92],
+      [38, db + 2.0, 0.4, 0.88],
+      [51, db + 2.0, 0.5, 0.72],
+      [36, db + 2.75, 0.65, 0.92],
+      [45, db + 3.25, 0.4, 0.82],
+      [38, db + 3.5, 0.4, 0.88]
     );
   }
 
   // ===========================================================================
-  // SECTION 9: BARS 58–60 (Beats 228..240 | 2:55.4–3:04.6) — NUCLEAR IMPACT & AFTERMATH
+  // SECTION 9: BARS 58–60 (Beats 228..240 | 2:55.4–3:04.6) — NUCLEAR IMPACT & DESOLATE TAIL
+  // Crisp monumental downbeat stinger (1.0 beat cutoff) -> immediate cavernous sub/wind decay!
   // ===========================================================================
-  mizmar.push([74, 228, 1.6, 1.0]);
-  kamancheh.push([74, 228, 1.4, 0.9]);
-  electricCello.push([38, 228, 2.8, 1.0], [50, 228, 2.4, 0.94]);
-  addChord(brass, [50, 57, 62, 65, 74], 228, 2.0, 1.0);
-  addChord(strings, [38, 50, 57, 62, 65, 74], 228, 4.5, 0.94);
-  addChord(choir, [50, 57, 62, 65, 74], 228, 3.2, 0.96);
-  braam.push([38, 228, 3.6, 1.0]);
-  hybridBass.push([38, 228, 2.4, 1.0]);
-  tacticalPulse.push([38, 228, 8.5, 0.64], [45, 229, 7.5, 0.36]);
+  addChord(strings, [38, 50, 57, 62, 65], 228, 1.05, 0.92);
+  addChord(brass, [50, 57, 62, 65], 228, 0.95, 0.94);
+  addChord(choir, [50, 57, 62, 65], 228, 1.05, 0.86);
+  electricCello.push([38, 228, 0.95, 0.9]);
+  braam.push([38, 228, 2.2, 0.96]);
+  hybridBass.push([38, 228, 1.1, 0.9]);
+  darkAmbience.push([38, 228.4, 9.6, 0.46]); // Cold desolate post-impact wind fadeout
   drums.push(
-    [36, 228, 1.0, 1.0],
-    [38, 228, 0.6, 1.0],
-    [49, 228, 3.5, 1.0], // Nuclear Cinematic Sub Impact + metallic aftermath tail
-    [46, 228, 1.6, 0.92],
-    [51, 228, 0.9, 0.92]
+    [36, 228, 1.2, 1.0],
+    [38, 228, 0.55, 0.96],
+    [49, 228, 3.6, 1.0],
+    [46, 228, 1.5, 0.82]
   );
 
   return {
     id: 'preset-epic-chinese-war',
     title: 'Call of Duty: Modern Warfare 4 · 主题曲复刻',
-    subtitle: 'D 小调 78 BPM 全编 11 轨复刻（工业战鼓 / 卡曼查 / 中东双簧管 / 失真电大提琴 / 战术脉冲 / 铜管 Braam / 弦乐 / 大合唱）',
+    subtitle: 'D 小调 78 BPM 全编 11 轨电影原声复刻（深沉巨鼓 / 战地哀嚎 / 中东双簧管 / 交响弦乐 / 圆号铜管 / 失真电大提琴 / 暗黑合唱）',
     bpm: 78,
     timeSignature: { numerator: 4, denominator: 4 },
     keySignature: { tonic: 2, mode: 'minor' },
     mastering: {
+      // Matched to original MW4 cinematic weight with crisp string/brass presence
       eqBands: [
-        { hz: 63, gainDb: 3.6, q: 0.9 },
-        { hz: 125, gainDb: 2.4, q: 1.0 },
-        { hz: 350, gainDb: 0.8, q: 1.0 },
-        { hz: 1400, gainDb: -1.2, q: 1.1 },
-        { hz: 3100, gainDb: 1.0, q: 1.2 },
-        { hz: 7500, gainDb: -3.2, q: 0.85 },
+        { hz: 63, gainDb: 3.4, q: 0.85 },
+        { hz: 125, gainDb: 2.0, q: 0.95 },
+        { hz: 420, gainDb: 0.8, q: 1.0 },
+        { hz: 1400, gainDb: -0.6, q: 1.0 },
+        { hz: 3500, gainDb: -1.4, q: 0.9 },
+        { hz: 8000, gainDb: -3.2, q: 0.8 },
       ],
-      lowCutHz: 28,
-      width: 1.24,
+      lowCutHz: 26,
+      width: 1.22,
       loudnessCurveDb: [
         -3.5, -6, -7.5, -4.5, -3.5, -4.5, -5.5, -4.5,
-        -6.5, -6, -7.5, -8.5, -7.5, -6.5, -7.5, -8.5, -9.5,
-        -3.5, -3.5, -2.5, -3.5, -3.5, -2.5, -2.5, -3.5,
-        -2.5, -2.5, -3.5, -3.5, -2.5, -1.5, -0.5, 0.5,
-        1.5, 1.2, 1.5, 1.2, 1.5, 1.2, 1.5, 1.8,
-        2.2, 2.2, 2.2, 2.4, 2.4, 2.4, 2.4, 2.6,
-        2.8, 2.8, 2.8, 3.0, 3.0, 3.2, 3.4, 3.6,
-        2.0, -5, -12, -18,
+        -5.5, -5.5, -7.5, -8.5, -7.5, -6.5, -7.5, -8.5, -9.5,
+        -2.5, -2.5, -2.0, -3.0, -2.5, -2.0, -2.0, -3.0,
+        -2.0, -2.0, -3.0, -3.0, -2.0, -1.0, 0.0, 0.5,
+        1.2, 0.9, 1.2, 0.9, 1.2, 0.9, 1.2, 1.4,
+        1.2, 1.2, 1.2, 1.4, 1.4, 1.4, 1.4, 1.5,
+        1.4, 1.4, 1.4, 1.5, 1.5, 1.6, 1.7, 1.8,
+        1.4, -6, -13, -20,
       ],
       loudnessHopSec: 3.077,
       loudnessDepth: 0.65,
-      outputGainDb: 1.5,
+      outputGainDb: 0.8,
       limiterCeilingDb: -0.6,
       source: 'measured',
     },
     tracks: [
       {
         id: 'mw_kamancheh',
-        name: '中东卡曼查 · 战地悲鸣',
+        name: '战地哀嚎独奏 · 卡曼查',
         instrument: 'kamancheh',
         color: '#d97706',
-        volume: 0.86,
-        pan: -0.08,
+        volume: 0.88,
+        pan: -0.06,
         muted: false,
         solo: false,
         transpose: 0,
@@ -753,10 +604,10 @@ export function buildEpicSuonaWarDrumsReplica(): ScoreProject {
       },
       {
         id: 'mw_mizmar',
-        name: '中东双簧管 · 荒漠嘶鸣',
+        name: '荒漠双簧管 · 杜杜克长鸣',
         instrument: 'mizmar',
         color: '#ea580c',
-        volume: 0.84,
+        volume: 0.82,
         pan: 0.06,
         muted: false,
         solo: false,
@@ -764,72 +615,72 @@ export function buildEpicSuonaWarDrumsReplica(): ScoreProject {
         notes: mkNotes('mwm', mizmar),
       },
       {
-        id: 'mw_ecello',
-        name: '失真电大提琴 · 核心主题',
-        instrument: 'electric_cello',
-        color: '#0f766e',
-        volume: 0.88,
-        pan: -0.1,
-        muted: false,
-        solo: false,
-        transpose: 0,
-        notes: mkNotes('mwec', electricCello),
-      },
-      {
-        id: 'mw_brass',
-        name: '暗黑交响铜管群',
-        instrument: 'brass_section',
-        color: '#b45309',
-        volume: 0.84,
-        pan: -0.16,
-        muted: false,
-        solo: false,
-        transpose: 0,
-        notes: mkNotes('mwb', brass),
-      },
-      {
         id: 'mw_strings',
         name: '交响弦乐群 · 史诗齐奏',
         instrument: 'string_ensemble',
         color: '#16a34a',
-        volume: 0.82,
-        pan: 0.16,
+        volume: 0.94,
+        pan: 0.08,
         muted: false,
         solo: false,
         transpose: 0,
         notes: mkNotes('mwst', strings),
       },
       {
+        id: 'mw_brass',
+        name: '电影圆号与暗黑铜管群',
+        instrument: 'brass_section',
+        color: '#b45309',
+        volume: 0.86,
+        pan: -0.1,
+        muted: false,
+        solo: false,
+        transpose: 0,
+        notes: mkNotes('mwb', brass),
+      },
+      {
+        id: 'mw_ecello',
+        name: '过载电大提琴 · 重型 Riff',
+        instrument: 'electric_cello',
+        color: '#0f766e',
+        volume: 0.86,
+        pan: -0.08,
+        muted: false,
+        solo: false,
+        transpose: 0,
+        notes: mkNotes('mwec', electricCello),
+      },
+      {
         id: 'mw_staccato',
-        name: '顿弓断奏弦乐 · 战术冲锋',
+        name: '顿弓断奏弦乐 · 冲锋驱动',
         instrument: 'staccato_strings',
         color: '#0d9488',
-        volume: 0.72,
-        pan: -0.22,
+        volume: 0.66,
+        pan: 0.16,
         muted: false,
         solo: false,
         transpose: 0,
         notes: mkNotes('mwsp', staccato),
       },
       {
-        id: 'mw_pulse',
-        name: '战术工业脉冲合成器',
-        instrument: 'tactical_pulse_synth',
+        id: 'mw_ambience',
+        name: '暗黑废墟风洞铺底',
+        instrument: 'dark_pad',
         color: '#0284c7',
-        volume: 0.76,
-        pan: 0.14,
+        volume: 0.62,
+        pan: 0,
         muted: false,
         solo: false,
         transpose: 0,
-        notes: mkNotes('mwp', tacticalPulse),
+        notes: mkNotes('mwa', darkAmbience),
       },
       {
         id: 'mw_choir',
         name: '暗黑史诗大合唱',
         instrument: 'epic_choir',
         color: '#9333ea',
-        volume: 0.76,
-        pan: 0.08,
+        volume: 0.78,
+        pan: 0.06,
         muted: false,
         solo: false,
         transpose: 0,
@@ -840,7 +691,7 @@ export function buildEpicSuonaWarDrumsReplica(): ScoreProject {
         name: '电影铜管重击 Braam',
         instrument: 'cinematic_braam',
         color: '#7f1d1d',
-        volume: 0.86,
+        volume: 0.72,
         pan: 0,
         muted: false,
         solo: false,
@@ -852,7 +703,7 @@ export function buildEpicSuonaWarDrumsReplica(): ScoreProject {
         name: '史诗工业重低音墙',
         instrument: 'hybrid_epic_bass',
         color: '#18181b',
-        volume: 0.8,
+        volume: 0.72,
         pan: 0,
         muted: false,
         solo: false,
@@ -861,10 +712,10 @@ export function buildEpicSuonaWarDrumsReplica(): ScoreProject {
       },
       {
         id: 'mw_drums',
-        name: '现代战争工业战鼓',
+        name: '现代战争深沉工业战鼓',
         instrument: 'drum_industrial_war',
         color: '#dc2626',
-        volume: 0.94,
+        volume: 0.98,
         pan: 0,
         muted: false,
         solo: false,

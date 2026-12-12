@@ -73,10 +73,10 @@ class SonoraAudioEngine {
       this.compressor.release.value = 0.24;
 
       this.reverbNode = this.ctx.createConvolver();
-      this.reverbNode.buffer = createConcertHallImpulse(this.ctx, 1.9, 2.8);
+      this.reverbNode.buffer = createConcertHallImpulse(this.ctx, 2.3, 2.35);
 
       this.reverbReturn = this.ctx.createGain();
-      this.reverbReturn.gain.value = 0.42;
+      this.reverbReturn.gain.value = 0.48;
 
       this.analyser = this.ctx.createAnalyser();
       this.analyser.fftSize = 256;
@@ -939,7 +939,7 @@ class SonoraAudioEngine {
     const sampleRate = 44100;
     const secPerBeat = 60 / project.bpm;
     const totalBeats = getScoreTotalBeats(project.tracks, project.timeSignature.numerator);
-    const totalSec = Math.min(180, totalBeats * secPerBeat + 2.4);
+    const totalSec = Math.min(240, totalBeats * secPerBeat + 3.0);
     const offline = new OfflineAudioContext(2, Math.ceil(totalSec * sampleRate), sampleRate);
 
     const master = offline.createGain();
@@ -952,9 +952,9 @@ class SonoraAudioEngine {
     comp.release.value = 0.24;
 
     const reverb = offline.createConvolver();
-    reverb.buffer = createConcertHallImpulse(offline, 1.8, 2.8);
+    reverb.buffer = createConcertHallImpulse(offline, 2.3, 2.35);
     const reverbRet = offline.createGain();
-    reverbRet.gain.value = 0.4;
+    reverbRet.gain.value = 0.48;
     reverb.connect(reverbRet);
 
     // 有母带参数时串入音色匹配链（多段 EQ + 软限幅 + M/S 展宽）
