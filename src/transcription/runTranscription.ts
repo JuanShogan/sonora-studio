@@ -1,3 +1,4 @@
+import { matchRenderedVoices } from './renderMatch';
 import { TranscriptionOptions, TranscriptionResult } from '../types/music';
 import {
   DEFAULT_TRANSCRIPTION_OPTIONS,
@@ -34,6 +35,7 @@ function channelsOf(audioBuffer: AudioBuffer): Float32Array[] {
 async function finalizeMastering(
   result: TranscriptionResult,
   audioBuffer: AudioBuffer,
+  mode: TranscriptionOptions['mode'],
   onProgress?: (p: TranscriptionProgress) => void
 ): Promise<TranscriptionResult> {
   let profile = result.meta.toneProfile;
@@ -50,8 +52,14 @@ async function finalizeMastering(
   onProgress?.({
     stage: 'mastering',
     progress: 96,
-    detail: '正在离线渲染校准音色匹配母带（频谱 / 响度 / 立体声）...',
+    detail: '正在按乐谱离线试奏，校准音色与响度...',
   });
+
+  try {
+    if (mode === 'multitrack') result = await matchRenderedVoices(result, audioBuffer);
+  } catch {
+    // Optional calibration must never discard a successful transcription.
+  }
 
   try {
     const mastering = await calibrateMastering(result.project, profile, {
@@ -165,7 +173,7 @@ export async function runAudioTranscriptionWithCache(
         progress: 100,
         detail: `AI 神经重解码完成：识别 ${result.meta.totalNotes} 音符 · ${result.meta.detectedBpm} BPM`,
       });
-      return { result: await finalizeMastering(result, audioBuffer, onProgress), neuralCache: existingNeuralCache };
+      return { result: await finalizeMastering(result, audioBuffer, options.mode, onProgress), neuralCache: existingNeuralCache };
     }
 
     try {
@@ -175,7 +183,7 @@ export async function runAudioTranscriptionWithCache(
         options,
         onProgress
       );
-      return { result: await finalizeMastering(result, audioBuffer, onProgress), neuralCache: cache };
+      return { result: await finalizeMastering(result, audioBuffer, options.mode, onProgress), neuralCache: cache };
     } catch (err) {
       const reason = err instanceof Error ? err.message : '神经模型初始化受限';
       onProgress?.({
@@ -196,12 +204,12 @@ export async function runAudioTranscriptionWithCache(
           fallbackReason: reason,
         },
       };
-      return { result: await finalizeMastering(withMeta, audioBuffer, onProgress) };
+      return { result: await finalizeMastering(withMeta, audioBuffer, options.mode, onProgress) };
     }
   }
 
   const result = await runDspTranscription(audioBuffer, fileName, options, onProgress);
-  return { result: await finalizeMastering(result, audioBuffer, onProgress) };
+  return { result: await finalizeMastering(result, audioBuffer, options.mode, onProgress) };
 }
 
 /** Backwards-compatible wrapper returning TranscriptionResult directly */

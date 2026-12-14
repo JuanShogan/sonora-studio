@@ -10,6 +10,7 @@ import { KeySignature, Track } from '../types/music';
 import { isBlackKey, midiToJianpu, midiToNoteName } from '../utils/musicTheory';
 
 interface VirtualInstrumentDeckProps {
+  compact?: boolean;
   track: Track | undefined;
   keySignature: KeySignature;
   activePlaybackMidis: number[];
@@ -72,11 +73,13 @@ export const VirtualInstrumentDeck: React.FC<VirtualInstrumentDeckProps> = ({
   track,
   keySignature,
   activePlaybackMidis,
+  compact = false,
   isRecording,
   onToggleRecord,
   onRecordLiveNote,
 }) => {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsedChoice, setCollapsedChoice] = useState<boolean | null>(null);
+  const collapsed = collapsedChoice ?? compact;
   const [octaveBase, setOctaveBase] = useState(48); // C3..C6 (36 keys)
   const [surfaceOverride, setSurfaceOverride] = useState<'auto' | SurfaceMode>('auto');
   const [pressedMidis, setPressedMidis] = useState<Set<number>>(new Set());
@@ -235,7 +238,8 @@ export const VirtualInstrumentDeck: React.FC<VirtualInstrumentDeckProps> = ({
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => setCollapsed((c) => !c)}
+            onClick={() => setCollapsedChoice(!collapsed)}
+            aria-expanded={!collapsed}
             className="flex items-center gap-1.5 font-semibold text-black hover:opacity-75"
           >
             {collapsed ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}

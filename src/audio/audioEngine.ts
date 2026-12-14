@@ -756,17 +756,12 @@ class SonoraAudioEngine {
     });
   }
 
-  /**
-   * One-shot audition of a transcribed ScoreProject (optionally synced with the original AudioBuffer)
-   * right inside the AudioTranscriberModal for instant A/B accuracy comparison!
-   */
+  /** An original buffer selects reference-only listening. Otherwise synthesize the score. */
   public previewTranscribedProject(
     project: ScoreProject,
     options: {
       originalBuffer?: AudioBuffer | null;
       trimStartSec?: number;
-      playOriginal?: boolean;
-      playScore?: boolean;
       maxSeconds?: number;
       onProgress?: (state: { currentBeat: number; currentSec: number; totalSec: number }) => void;
       onEnded?: () => void;
@@ -779,8 +774,6 @@ class SonoraAudioEngine {
     const {
       originalBuffer = null,
       trimStartSec = 0,
-      playOriginal = false,
-      playScore = true,
       maxSeconds = 18,
       onProgress,
       onEnded,
@@ -791,7 +784,7 @@ class SonoraAudioEngine {
     let maxEndSec = 0;
 
     // 试听时临时挂上该工程的音色匹配母带链，让 A/B 听感一致
-    if (project.mastering) {
+    if (!originalBuffer && project.mastering) {
       this.previewMasteringOverride = project;
       this.rebuildMixGraph();
       if (this.mastering) {
@@ -804,11 +797,11 @@ class SonoraAudioEngine {
       }
     }
 
-    if (playOriginal && originalBuffer) {
+    if (originalBuffer) {
       const src = ctx.createBufferSource();
       src.buffer = originalBuffer;
       const g = ctx.createGain();
-      g.gain.value = (playScore ? 0.45 : 0.9) * this.masterVolume;
+      g.gain.value = 0.9 * this.masterVolume;
       src.connect(g);
       // 试听原声时绕过合成器校准母带链，保持原音频真实听感用于 A/B 对比
       g.connect(this.compressor ?? this.masterGain);
@@ -817,9 +810,7 @@ class SonoraAudioEngine {
       src.start(now, safeTrim, playDur);
       this.previewAudioNode = src;
       maxEndSec = Math.max(maxEndSec, playDur);
-    }
-
-    if (playScore) {
+    } else {
       for (const track of project.tracks) {
         if (track.muted) continue;
         const isDrum = INSTRUMENT_MAP[track.instrument]?.isPercussion;
@@ -834,7 +825,7 @@ class SonoraAudioEngine {
             startTime: now + offsetSec,
             durationSec: durSec,
             velocity: note.velocity,
-            volume: track.volume * (playOriginal ? 0.85 : 0.95),
+            volume: track.volume * 0.95,
             pan: this.notePanFor(project, track, midi),
           });
           this.previewHandles.push(handle);

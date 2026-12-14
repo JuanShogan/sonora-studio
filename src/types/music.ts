@@ -329,6 +329,8 @@ export interface TranscriptionAnalysisMeta {
     instrument: InstrumentId;
     reason: string;
     alternatives?: InstrumentId[];
+    volumes?: Partial<Record<InstrumentId, number>>;
+    initialVolume?: number;
   }[];
   engineUsed?: TranscriptionEngine;
   audioTrimStartSec?: number;

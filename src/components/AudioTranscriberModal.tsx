@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Cpu,
   FileAudio,
-  Headphones,
   Loader2,
   Mic,
   Play,
@@ -18,6 +17,7 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
+import { isAudioTrack } from '../audio/audioClip';
 import { audioEngine } from '../audio/audioEngine';
 import { LiveInstrumentStage, MiniMeterBars } from './LiveInstrumentStage';
 import { CATEGORY_META, INSTRUMENT_MAP, INSTRUMENTS } from '../data/instruments';
@@ -54,7 +54,7 @@ interface AudioTranscriberModalProps {
   onImportProject: (project: ScoreProject, audio?: ImportedAudioPayload) => void;
 }
 
-type PreviewMode = 'none' | 'original' | 'score' | 'both';
+type PreviewMode = 'none' | 'original' | 'score';
 
 export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
   open,
@@ -62,7 +62,6 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
   onImportProject,
 }) => {
   const [options, setOptions] = useState<TranscriptionOptions>({ ...DEFAULT_TRANSCRIPTION_OPTIONS });
-  const [keepOriginal, setKeepOriginal] = useState(true);
   const [fileName, setFileName] = useState<string>('');
   const [audioBuffer, setAudioBuffer] = useState<AudioBuffer | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -87,6 +86,17 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const specCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const fileButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement;
+    fileButtonRef.current?.focus();
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, [open]);
 
   const stopAnyPreview = () => {
     audioEngine.stopPreviewProject();
@@ -95,7 +105,9 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
   };
 
   useEffect(() => {
-    if (!open) {
+    if (open) {
+      audioEngine.pause();
+    } else {
       stopAnyPreview();
     }
   }, [open]);
@@ -168,7 +180,7 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
     }
   }, [result]);
 
-  const isScorePreviewing = previewMode === 'score' || previewMode === 'both';
+  const isScorePreviewing = previewMode === 'score';
 
   const previewLiveSummary = useMemo(() => {
     if (!result) return null;
@@ -348,21 +360,14 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
     }
   };
 
-  const togglePreview = (mode: Exclude<PreviewMode, 'none'>) => {
-    if (previewMode === mode) {
-      stopAnyPreview();
-      return;
-    }
-    if (!result) return;
+  const startPreview = (mode: 'score' | 'original', project: ScoreProject) => {
     setPreviewMode(mode);
     setPreviewProgress({ currentBeat: 0, currentSec: 0, totalSec: 22 });
-    audioEngine.previewTranscribedProject(result.project, {
-      originalBuffer: audioBuffer,
-      trimStartSec: result.meta.audioTrimStartSec ?? 0,
-      playOriginal: mode === 'original' || mode === 'both',
-      playScore: mode === 'score' || mode === 'both',
+    audioEngine.previewTranscribedProject(project, {
+      originalBuffer: mode === 'original' ? audioBuffer : null,
+      trimStartSec: result?.meta.audioTrimStartSec ?? 0,
       maxSeconds: 22,
-      onProgress: (p) => setPreviewProgress(p),
+      onProgress: setPreviewProgress,
       onEnded: () => {
         setPreviewMode('none');
         setPreviewProgress(null);
@@ -370,68 +375,27 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
     });
   };
 
-  const handleChangeTrackInstrument = (trackId: string, nextInstrument: InstrumentId) => {
-    setResult((prev) => {
-      if (!prev) return prev;
-      const updatedProject: ScoreProject = {
-        ...prev.project,
-        tracks: prev.project.tracks.map((t) =>
-          t.id === trackId ? { ...t, instrument: nextInstrument } : t
-        ),
-      };
-      if (previewMode !== 'none') {
-        setPreviewProgress({ currentBeat: 0, currentSec: 0, totalSec: 22 });
-        audioEngine.previewTranscribedProject(updatedProject, {
-          originalBuffer: audioBuffer,
-          trimStartSec: prev.meta.audioTrimStartSec ?? 0,
-          playOriginal: previewMode === 'original' || previewMode === 'both',
-          playScore: previewMode === 'score' || previewMode === 'both',
-          maxSeconds: 22,
-          onProgress: (p) => setPreviewProgress(p),
-          onEnded: () => {
-            setPreviewMode('none');
-            setPreviewProgress(null);
-          },
-        });
-      } else {
-        audioEngine.previewInstrumentDemo(nextInstrument);
-      }
-      return {
-        ...prev,
-        project: updatedProject,
-      };
-    });
+  const togglePreview = (mode: 'score' | 'original') => {
+    if (!result) return;
+    if (previewMode === mode) stopAnyPreview();
+    else startPreview(mode, result.project);
   };
 
-  const handleToggleTrackMuted = (trackId: string) => {
-    setResult((prev) => {
-      if (!prev) return prev;
-      const updatedProject: ScoreProject = {
-        ...prev.project,
-        tracks: prev.project.tracks.map((t) =>
-          t.id === trackId ? { ...t, muted: !t.muted } : t
-        ),
-      };
-      if (previewMode !== 'none') {
-        setPreviewProgress({ currentBeat: 0, currentSec: 0, totalSec: 22 });
-        audioEngine.previewTranscribedProject(updatedProject, {
-          originalBuffer: audioBuffer,
-          trimStartSec: prev.meta.audioTrimStartSec ?? 0,
-          playOriginal: previewMode === 'original' || previewMode === 'both',
-          playScore: previewMode === 'score' || previewMode === 'both',
-          maxSeconds: 22,
-          onProgress: (p) => setPreviewProgress(p),
-          onEnded: () => {
-            setPreviewMode('none');
-            setPreviewProgress(null);
-          },
-        });
-      }
-      return {
-        ...prev,
-        project: updatedProject,
-      };
+  const updateTrack = (trackId: string, instrument?: InstrumentId) => {
+    if (!result) return;
+    const tracks = result.project.tracks.map((track, index) => {
+      if (track.id !== trackId) return track;
+      if (!instrument) return { ...track, muted: !track.muted };
+      const hint = result.meta.detectedInstrumentHints[index];
+      const volume = hint?.volumes?.[instrument] ?? hint?.initialVolume ?? track.volume;
+      return { ...track, instrument, volume };
     });
+    const project = { ...result.project, tracks };
+    setResult({ ...result, project });
+    // A candidate should audition the recognized score, never a canned demo.
+    if (previewMode === 'score' || (instrument && tracks.some(t => t.id === trackId && !t.muted))) {
+      startPreview('score', project);
+    }
   };
 
   const hasNeuralCache = Boolean(
@@ -442,12 +406,31 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4 backdrop-blur-[3px]"
+      className="sonora-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/30"
       onClick={onClose}
     >
       <div
-        className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-[22px] border border-[#e6e6e6] bg-white shadow-[var(--shadow-float)]"
+        ref={dialogRef}
+        className="sonora-import flex w-full max-w-4xl flex-col overflow-hidden bg-white shadow-[var(--shadow-float)]"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sonora-import-title"
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            onClose();
+          }
+          if (e.key !== 'Tab') return;
+          const stops = [...(dialogRef.current?.querySelectorAll<HTMLElement>(
+            'button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),summary, [href]'
+          ) ?? [])].filter((element) => element.getClientRects().length > 0 && element.tabIndex >= 0);
+          const first = stops[0];
+          const last = stops.at(-1);
+          if (e.shiftKey && e.target === first && last) { e.preventDefault(); last.focus(); }
+          else if (!e.shiftKey && e.target === last && first) { e.preventDefault(); first.focus(); }
+        }}
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#f0f0f0] px-6 py-4">
@@ -456,11 +439,9 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
               <AudioLines className="h-3.5 w-3.5" />
             </span>
             <div>
-              <h3 className="font-display text-base font-semibold text-black">
-                AI 音频扒谱工作台 / MIDI 导入
-              </h3>
+              <h2 id="sonora-import-title" className="font-display text-lg font-semibold text-black">音频扒谱</h2>
               <p className="text-[11px] text-[#8a8d93]">
-                本地 Basic Pitch 神经网络 + 多分辨率 DSP 双引擎 · 零云端上传
+                在浏览器处理音频，不上传文件。
               </p>
             </div>
           </div>
@@ -475,56 +456,7 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="flex-1 space-y-4 overflow-y-auto bg-[#f6f7f7] p-5">
-          {/* Engine Selector Banner */}
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            {(
-              [
-                {
-                  id: 'neural' as TranscriptionEngine,
-                  title: 'AI 神经网络扒谱 · Basic Pitch（推荐）',
-                  desc: '本地 916 KB CNN 深度学习模型，复杂流行/钢琴/吉他/人声多音识别大幅跃升',
-                  icon: Brain,
-                },
-                {
-                  id: 'dsp' as TranscriptionEngine,
-                  title: '多分辨率 DSP 增强引擎（极速）',
-                  desc: '8192/2048 双分辨率频谱白化 + 自动音准校准 + 维特比旋律追踪，毫秒级响应',
-                  icon: Cpu,
-                },
-              ] as const
-            ).map((eng) => {
-              const active = (options.engine ?? 'neural') === eng.id;
-              const Icon = eng.icon;
-              return (
-                <button
-                  key={eng.id}
-                  type="button"
-                  onClick={() => setOptions((o) => ({ ...o, engine: eng.id }))}
-                  className={`flex items-start gap-2.5 rounded-[16px] border p-3 text-left transition ${
-                    active
-                      ? 'border-[#76fb91] bg-[#effff2] shadow-2xs'
-                      : 'border-[#eaeaea] bg-white hover:border-black/25'
-                  }`}
-                >
-                  <span
-                    className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[10px] ${
-                      active ? 'bg-black text-[#76fb91]' : 'bg-[#f2f2f2] text-[#52525b]'
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-black">{eng.title}</div>
-                    <div className="mt-0.5 text-[10.5px] leading-relaxed text-[#6b6e74]">
-                      {eng.desc}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
+        <div className="sonora-import-body flex-1 space-y-3 overflow-y-auto">
           {/* Upload Dropzone + Quick Actions */}
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div
@@ -534,15 +466,20 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                 const f = e.dataTransfer.files?.[0];
                 if (f) void handleFileSelected(f);
               }}
-              onClick={() => fileInputRef.current?.click()}
-              className="md:col-span-2 flex cursor-pointer flex-col items-center justify-center rounded-[18px] border border-dashed border-[#cccccc] bg-white px-4 py-5 text-center transition hover:border-black hover:bg-[#f9fffa]"
+              className="sonora-dropzone md:col-span-2 flex flex-col items-center justify-center px-4 py-6 text-center"
             >
               <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#f2f2f2] text-black">
                 <Upload className="h-4 w-4" />
               </span>
-              <div className="mt-2 text-sm font-semibold text-black">
-                拖入或点击选择音频 / MIDI 文件
-              </div>
+              <button
+                ref={fileButtonRef}
+                type="button"
+                className="sonora-primary mt-3 px-5 py-2.5 text-sm"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                选择音频或 MIDI
+              </button>
+              <p className="mt-2 text-xs text-[#52525b]">也可以把文件拖到这里。</p>
               <div className="mt-1 font-mono-num text-[11px] text-[#8a8d93]">
                 MP3 · WAV · OGG · M4A · FLAC · MID
               </div>
@@ -590,15 +527,67 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                 type="button"
                 onClick={() => void handleGenerateDemoAudio()}
                 disabled={isAnalyzing || isMicRecording}
-                className="syn-mint-hero flex h-10 items-center justify-center gap-1.5 px-3 text-xs font-semibold text-black transition hover:brightness-98"
+                className="sonora-secondary flex min-h-10 items-center justify-center gap-1.5 px-3 text-xs font-semibold"
               >
                 <Wand2 className="h-3.5 w-3.5" />
-                <span>生成测试音频体验扒谱</span>
+                <span>试听示例并扒谱</span>
               </button>
             </div>
           </div>
 
-          {/* Recognition Parameters */}
+          <details className="sonora-advanced">
+            <summary><SlidersHorizontal aria-hidden="true" size={15} /> 高级识别设置 <span>引擎、分轨、节拍</span></summary>
+            <div className="sonora-advanced-body">
+              {/* Engine Selector Banner */}
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {(
+                  [
+                    {
+                      id: 'neural' as TranscriptionEngine,
+                      title: 'AI 神经网络扒谱 · Basic Pitch（推荐）',
+                      desc: '本地 916 KB CNN 深度学习模型，复杂流行/钢琴/吉他/人声多音识别大幅跃升',
+                      icon: Brain,
+                    },
+                    {
+                      id: 'dsp' as TranscriptionEngine,
+                      title: '多分辨率 DSP 增强引擎（极速）',
+                      desc: '8192/2048 双分辨率频谱白化 + 自动音准校准 + 维特比旋律追踪，毫秒级响应',
+                      icon: Cpu,
+                    },
+                  ] as const
+                ).map((eng) => {
+                  const active = (options.engine ?? 'neural') === eng.id;
+                  const Icon = eng.icon;
+                  return (
+                    <button
+                      key={eng.id}
+                      type="button"
+                      onClick={() => setOptions((o) => ({ ...o, engine: eng.id }))}
+                      className={`flex items-start gap-2.5 rounded-[16px] border p-3 text-left transition ${
+                        active
+                          ? 'border-[#76fb91] bg-[#effff2] shadow-2xs'
+                          : 'border-[#eaeaea] bg-white hover:border-black/25'
+                      }`}
+                    >
+                      <span
+                        className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[10px] ${
+                          active ? 'bg-black text-[#76fb91]' : 'bg-[#f2f2f2] text-[#52525b]'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-black">{eng.title}</div>
+                        <div className="mt-0.5 text-[10.5px] leading-relaxed text-[#6b6e74]">
+                          {eng.desc}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Recognition Parameters */}
           <div className="rounded-[18px] border border-[#eaeaea] bg-white p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-black">
@@ -693,7 +682,7 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                   }
                   className="syn-slider mt-1"
                 />
-                <span className="text-[10px] text-[#9ca3af]">偏高抓细节，偏低去杂音</span>
+                <span className="text-[10px] text-[#9ca3af]">{options.engine === 'neural' ? '76% 起保留更多弱音与八度音' : '偏高抓细节，偏低去杂音'}</span>
               </label>
 
               <div className="flex flex-col justify-between gap-1.5">
@@ -756,10 +745,12 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
               </div>
             </div>
           </div>
+            </div>
+          </details>
 
           {/* Error Banner */}
           {error && (
-            <div className="rounded-[14px] border border-[#fecaca] bg-[#fef2f2] px-4 py-3 text-xs text-[#dc2626]">
+            <div role="alert" className="rounded-[14px] border border-[#fecaca] bg-[#fef2f2] px-4 py-3 text-xs text-[#dc2626]">
               {error}
               {audioBuffer && (
                 <button
@@ -792,7 +783,7 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
 
           {/* Swiss Barcode Progress Bar */}
           {isAnalyzing && progress && (
-            <div className="rounded-[18px] border border-[#eaeaea] bg-white p-4">
+            <div role="status" className="rounded-[18px] border border-[#eaeaea] bg-white p-4">
               <div className="flex items-center justify-between text-xs">
                 <span className="flex items-center gap-2 font-medium text-black">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-black" />
@@ -857,12 +848,13 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                   </div>
                 </div>
 
-                {/* Instant A/B Sync Audition Bar */}
+                {/* Independent reference and score previews */}
                 <div className="flex flex-wrap items-center gap-1.5">
                   {audioBuffer && (
                     <button
                       type="button"
                       onClick={() => togglePreview('original')}
+                      aria-pressed={previewMode === 'original'}
                       className={`flex h-8 items-center gap-1 rounded-full px-3 text-[11px] font-medium transition ${
                         previewMode === 'original'
                           ? 'bg-black text-white'
@@ -874,13 +866,14 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                       ) : (
                         <Play className="h-3 w-3 fill-current" />
                       )}
-                      <span>原音频</span>
+                      <span>原曲参考</span>
                     </button>
                   )}
 
                   <button
                     type="button"
                     onClick={() => togglePreview('score')}
+                    aria-pressed={previewMode === 'score'}
                     className={`flex h-8 items-center gap-1 rounded-full px-3 text-[11px] font-medium transition ${
                       previewMode === 'score'
                         ? 'bg-black text-[#76fb91]'
@@ -892,28 +885,8 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                     ) : (
                       <Play className="h-3 w-3 fill-current" />
                     )}
-                    <span>试听扒谱</span>
+                    <span>乐谱重演</span>
                   </button>
-
-                  {audioBuffer && (
-                    <button
-                      type="button"
-                      onClick={() => togglePreview('both')}
-                      className={`flex h-8 items-center gap-1 rounded-full px-3 text-[11px] font-semibold transition ${
-                        previewMode === 'both'
-                          ? 'bg-black text-[#76fb91]'
-                          : 'border border-[#76fb91] bg-[#effff2] text-black hover:bg-[#dcffe3]'
-                      }`}
-                      title="将原声与识别出的乐谱按零点同步叠播，直观检验识别准确度"
-                    >
-                      {previewMode === 'both' ? (
-                        <Square className="h-3 w-3 fill-current" />
-                      ) : (
-                        <Headphones className="h-3 w-3" />
-                      )}
-                      <span>原声+扒谱对比</span>
-                    </button>
-                  )}
                 </div>
               </div>
 
@@ -953,11 +926,9 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                   statusTag={
                     previewMode === 'original'
                       ? '原音频试听'
-                      : previewMode === 'both'
-                        ? '原声+扒谱'
-                        : previewMode === 'score'
-                          ? '此刻发声'
-                          : '当前应用乐器'
+                      : previewMode === 'score'
+                        ? '此刻发声'
+                        : '当前应用乐器'
                   }
                 />
               )}
@@ -1049,7 +1020,7 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                             )}
                           </div>
                           <div className="mt-1 text-[10.5px] leading-snug text-[#73767d]">
-                            {hint ? hint.reason : inst?.description}
+                            {hint && hint.instrument !== tr.instrument ? '已手动选择，可随时切换。' : hint?.reason ?? inst?.description}
                           </div>
                         </div>
                         <div className="flex shrink-0 flex-col items-end gap-1">
@@ -1058,7 +1029,7 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                           </span>
                           <button
                             type="button"
-                            onClick={() => handleToggleTrackMuted(tr.id)}
+                            onClick={() => updateTrack(tr.id)}
                             title={
                               tr.muted
                                 ? '恢复启用此轨道并纳入试听与导入'
@@ -1087,7 +1058,7 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
 
                       {/* 1-click restoration timbre chips + full instrument selector */}
                       <div className="flex flex-wrap items-center gap-1">
-                        {quickCandidates.slice(0, 4).map((candId) => {
+                        {quickCandidates.map((candId) => {
                           const cand = INSTRUMENT_MAP[candId];
                           if (!cand) return null;
                           const selected = tr.instrument === candId;
@@ -1095,7 +1066,7 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                             <button
                               key={candId}
                               type="button"
-                              onClick={() => handleChangeTrackInstrument(tr.id, candId)}
+                              onClick={() => updateTrack(tr.id, candId)}
                               className={`rounded-full px-2 py-0.5 text-[10px] font-medium transition ${
                                 selected
                                   ? 'bg-black text-[#76fb91]'
@@ -1111,7 +1082,7 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                         <select
                           value={tr.instrument}
                           onChange={(e) =>
-                            handleChangeTrackInstrument(tr.id, e.target.value as InstrumentId)
+                            updateTrack(tr.id, e.target.value as InstrumentId)
                           }
                           aria-label={`${tr.name} 乐器音色`}
                           className="ml-auto max-w-[132px] rounded-full border border-[#e5e5e5] bg-white px-2 py-0.5 text-[10px] font-medium text-black outline-none hover:border-black/40"
@@ -1143,20 +1114,14 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
               </div>
 
               {(() => {
-                const enabledTracks = result.project.tracks.filter((t) => !t.muted);
+                const enabledTracks = result.project.tracks.filter((t) => !t.muted && !isAudioTrack(t));
                 const hasMutedTracks = enabledTracks.length < result.project.tracks.length;
-                const canImport = enabledTracks.length > 0 || (keepOriginal && Boolean(audioBuffer));
+                const canImport = enabledTracks.length > 0;
                 return (
                   <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                    <label className="mr-auto flex items-center gap-1.5 text-[11px] font-medium text-[#4b4d52]">
-                      <input
-                        type="checkbox"
-                        checked={keepOriginal}
-                        onChange={(e) => setKeepOriginal(e.target.checked)}
-                        className="h-3.5 w-3.5 accent-[#0a0a0a]"
-                      />
-                      保留原声轨（已自动对齐首拍零点）
-                    </label>
+                    <span className="mr-auto text-[11px] text-[#4b4d52]">
+                      仅载入启用的乐谱轨，重演和导出不含原音频。
+                    </span>
                     <button
                       type="button"
                       onClick={onClose}
@@ -1169,19 +1134,7 @@ export const AudioTranscriberModal: React.FC<AudioTranscriberModalProps> = ({
                       disabled={!canImport}
                       onClick={() => {
                         stopAnyPreview();
-                        const projectToImport: ScoreProject = hasMutedTracks
-                          ? { ...result.project, tracks: enabledTracks }
-                          : result.project;
-                        onImportProject(
-                          projectToImport,
-                          keepOriginal && audioBuffer
-                            ? {
-                                buffer: audioBuffer,
-                                name: fileName || '原声采样',
-                                trimStartSec: result.meta.audioTrimStartSec ?? 0,
-                              }
-                            : undefined
-                        );
+                        onImportProject({ ...result.project, tracks: enabledTracks });
                         onClose();
                       }}
                       className="syn-pill-black flex h-9 items-center gap-1.5 px-5 text-xs disabled:cursor-not-allowed disabled:opacity-40"

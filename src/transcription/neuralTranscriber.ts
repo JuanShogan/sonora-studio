@@ -350,6 +350,65 @@ export function decodeBasicPitchActivations(
 }
 
 /**
+ * Model frame activations can outlast the signal, particularly in reverb.
+ * Only trim a trailing decay, never silence between phrases. Require a weak
+ * neural attack to discard a new note there (preserves soft final attacks).
+ */
+export function refineNeuralNotes(notes: RawDetectedNote[], cache: NeuralInferenceCache): RawDetectedNote[] {
+  const { frameRms, centroidHopSec: hop } = cache.features;
+  if (!frameRms.length || !hop || !cache.onsets.length) return notes;
+  let peak = 0;
+  for (const rms of frameRms) peak = Math.max(peak, rms);
+  if (!peak) return notes;
+  let end = frameRms.length;
+  while (end && frameRms[end - 1] < peak * 0.06) end--;
+  const tail = (frameRms.length - end) * hop >= 0.3 ? end * hop : Infinity;
+
+  // Sort by pitch within synchronous attacks so the lower note is available.
+  const result: RawDetectedNote[] = [];
+  const last = new Map<number, RawDetectedNote>();
+  const byOnset = [...notes].sort((a, b) => a.startSec - b.startSec);
+  for (let i = 0; i < byOnset.length;) {
+    let j = i + 1;
+    while (j < byOnset.length && byOnset[j].startSec - byOnset[i].startSec < 0.03) j++;
+    const chord = byOnset.slice(i, j).sort((a, b) => a.midi - b.midi);
+    byOnset.splice(i, chord.length, ...chord);
+    i = j;
+  }
+  for (const n of byOnset) {
+    const f = secondsToModelFrame(n.startSec, cache.onsets.length - 1);
+    let attack = 0;
+    for (let t = Math.max(0, f - 3); t <= Math.min(f + 3, cache.onsets.length - 1); t++) {
+      attack = Math.max(attack, cache.onsets[t][n.midi - BP_MIDI_OFFSET] ?? 0);
+    }
+    if (n.startSec >= tail && attack < 0.32) continue;
+    const note = { ...n };
+    if (note.startSec < tail - 0.1) note.durationSec = Math.min(note.durationSec, tail - note.startSec);
+    // A short recovery inside a louder, sustained octave often represents
+    // a partial. Keep unisons, comparable octaves and independent endings.
+    const lower = last.get(note.midi - 12);
+    const upper = last.get(note.midi + 12);
+    const activeOctave = [lower, upper].some(other =>
+      other && other.startSec + other.durationSec > note.startSec);
+    if (attack < 0.3 && note.durationSec < 0.2 && activeOctave) continue;
+    // Reject short, weaker octave fragments embedded in a longer note.
+    // The independent onset must either coincide or be a weak re-trigger.
+    if (lower && note.durationSec < 0.7 && note.velocity < lower.velocity * 0.74 &&
+        note.durationSec < lower.durationSec * 0.74 &&
+        note.startSec + note.durationSec <= lower.startSec + lower.durationSec + 0.05 &&
+        (note.startSec - lower.startSec < 0.055 || attack < 0.6)) continue;
+    const prev = last.get(note.midi);
+    if (prev && attack < 0.3 && prev.startSec + prev.durationSec >= note.startSec - 0.12) {
+      prev.durationSec = Math.max(prev.durationSec, note.startSec + note.durationSec - prev.startSec);
+      continue;
+    }
+    result.push(note);
+    last.set(note.midi, note);
+  }
+  return result.sort((a, b) => a.startSec - b.startSec || b.midi - a.midi);
+}
+
+/**
  * Re-decodes a cached Basic Pitch neural inference output instantly (< 40ms)
  * when the user tweaks sensitivity, quantization, pitch range, mode, drums, or BPM!
  */
@@ -363,7 +422,7 @@ export function decodeNeuralCache(
     engine: 'neural',
   };
 
-  const decoded = decodeBasicPitchActivations(cache.frames, cache.onsets, {
+  const raw = decodeBasicPitchActivations(cache.frames, cache.onsets, {
     sensitivity: options.sensitivity,
     minNoteMs: options.minNoteMs,
     pitchRange: options.pitchRange,
@@ -372,6 +431,9 @@ export function decodeNeuralCache(
     onsetEnv: cache.features.onsetEnv,
     onsetHopSec: cache.features.onsetHopSec,
   });
+
+  // Let the user recover quiet doubled parts by increasing sensitivity.
+  const decoded = options.sensitivity >= 0.75 ? raw : refineNeuralNotes(raw, cache);
 
   // Measure per-note vibrato/pitch-bend depth from Basic Pitch's compact neural contour map!
   const withVibrato = cache.contourCents

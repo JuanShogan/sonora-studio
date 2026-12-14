@@ -307,7 +307,6 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [selectedNote, patchSelectedNote, deleteSelectedNote]);
 
-  const progressPct = Math.min(100, Math.max(0, (playback.currentBeat / Math.max(1, totalBeats)) * 100));
 
   const loadProject = useCallback(
     (next: ScoreProject, message?: string) => {
@@ -494,9 +493,9 @@ export default function App() {
   const isSubpath = typeof window !== 'undefined' && window.location.pathname.includes('/sonora-studio');
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#f5f6f6] text-[#0a0a0a]">
+    <div className="sonora-shell flex w-full flex-col overflow-hidden">
       {/* ═══════════ Top Bar Only Navigation (Synetica Style) ═══════════ */}
-      <header className="z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 px-4 pt-3 pb-2">
+      <header className="sonora-top z-30 flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-2">
         {/* Left: Electric Mint Pill Logo + Top Nav Links */}
         <div className="flex items-center gap-3 lg:gap-5">
           <div className="flex items-center gap-2">
@@ -518,47 +517,13 @@ export default function App() {
             </div>
           </div>
 
-          {/* Primary Pill Navigation */}
-          <nav className="flex items-center gap-1 text-xs" aria-label="视图切换">
-            {(
-              [
-                { id: 'pianoroll', label: '钢琴卷帘' },
-                { id: 'jianpu', label: '简谱视图' },
-                { id: 'staff', label: '五线谱' },
-                { id: 'tab', label: '六线谱' },
-              ] as { id: ScoreViewTab; label: string }[]
-            ).map((item) => {
-              const active = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  className={`h-8 rounded-full px-3.5 text-xs font-medium transition ${
-                    active
-                      ? 'bg-black text-white shadow-sm'
-                      : 'text-[#5c5f66] hover:bg-black/5 hover:text-black'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-
-            <button
-              type="button"
-              onClick={() => setPickerTrackId(activeTrack?.id ?? null)}
-              className="hidden h-8 rounded-full px-3 text-xs font-medium text-[#5c5f66] transition hover:bg-black/5 hover:text-black md:inline-flex md:items-center"
-            >
-              音色库 ({INSTRUMENTS.length})
-            </button>
-          </nav>
+          <span className="sonora-wordmark">SONORA <span>声律工坊</span></span>
         </div>
 
         {/* Right: Recessed Transport Search-Style Capsule + Utility Squircles */}
         <div className="flex items-center gap-2">
           {/* Recessed Transport & Title Pill */}
-          <div className="flex h-9 items-center gap-1.5 rounded-full bg-[#ececec] p-1 pr-3">
+          <div className="sonora-desktop-transport flex h-9 items-center gap-1.5 rounded-full bg-[#ececec] p-1 pr-3">
             <button
               type="button"
               onClick={() => (playback.isPlaying ? audioEngine.pause() : audioEngine.play())}
@@ -588,6 +553,7 @@ export default function App() {
                 loop ? 'bg-white text-black shadow-xs' : 'text-[#73767d] hover:text-black'
               }`}
               title="循环播放"
+              aria-pressed={loop}
             >
               <Repeat className="h-3.5 w-3.5" />
               {loop && <span className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-[#76fb91]" />}
@@ -600,6 +566,7 @@ export default function App() {
                 metronome ? 'bg-white text-black shadow-xs' : 'text-[#73767d] hover:text-black'
               }`}
               title="节拍器"
+              aria-pressed={metronome}
             >
               <span
                 className="h-1.5 w-1.5 rounded-full"
@@ -787,39 +754,25 @@ export default function App() {
           <button
             type="button"
             onClick={() => setTranscriberOpen(true)}
-            className="syn-pill-black flex h-9 items-center gap-1.5 px-4 text-xs"
+            className="sonora-primary flex h-9 items-center gap-1.5 px-4 text-xs"
           >
-            <AudioLines className="h-3.5 w-3.5 text-[#76fb91]" />
+            <AudioLines aria-hidden="true" className="h-4 w-4" />
             <span>音频扒谱</span>
           </button>
         </div>
       </header>
 
       {/* ═══════════ Compact Synetica Sub-Header + Stacked Frosted Mint Insight Strip ═══════════ */}
-      <section className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-4 pb-2.5">
+      <section className="sonora-session flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-2">
         {/* Left Title & Carousel Dots */}
         <div className="flex items-end gap-4">
           <div>
             <div className="text-[11px] font-medium text-[#8a8d93]">
-              Sonora Studio · {project.tracks.length} 轨道 · {totalNotes} 音符
+              {project.tracks.length} 轨 · {totalNotes} 音符
             </div>
-            <h1 className="font-display text-xl font-semibold tracking-tight text-black sm:text-2xl">
+            <h1 className="sonora-session-title font-display font-semibold tracking-tight text-black">
               {project.title}
             </h1>
-          </div>
-          {/* Minimal Synetica dash-dot view indicator */}
-          <div className="mb-1.5 hidden items-center gap-1.5 sm:flex">
-            {(['pianoroll', 'jianpu', 'staff', 'tab'] as ScoreViewTab[]).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setActiveTab(tab)}
-                className={`h-1 rounded-full transition-all ${
-                  activeTab === tab ? 'w-5 bg-black' : 'w-1.5 bg-[#d0d0d0] hover:bg-[#8a8d93]'
-                }`}
-                aria-label={tab}
-              />
-            ))}
           </div>
         </div>
 
@@ -827,11 +780,7 @@ export default function App() {
         <div className="flex flex-wrap items-center gap-3">
           {/* Frosted Mint Insight Card (with layered translucent card peek behind) */}
           <div className="relative hidden md:block">
-            <div
-              className="pointer-events-none absolute top-1 -right-3 bottom-1 w-10 rounded-[16px] border border-[#76fb91]/30 bg-[#dfffe6]/65"
-              aria-hidden="true"
-            />
-            <div className="syn-mint-hero relative flex items-center gap-4 px-4 py-2">
+            <div className="sonora-meter relative flex items-center gap-4 px-4 py-2">
               <div className="min-w-[104px] max-w-[168px]">
                 <div className="flex items-center gap-1 text-[10px] font-medium text-black/65">
                   <Sparkles className="h-3 w-3 shrink-0 text-black" />
@@ -854,24 +803,10 @@ export default function App() {
                   <span>{Math.floor(playback.currentBeat)} 拍</span>
                   <span>{Math.ceil(totalBeats)} 拍</span>
                 </div>
-                <div
-                  className="syn-barcode-track relative h-2.5 cursor-pointer overflow-hidden"
-                  onClick={(e) => {
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-                    audioEngine.seek(Math.round(pct * totalBeats * 4) / 4);
-                  }}
-                  title="点击条码进度条跳转播放位置"
-                >
-                  <div
-                    className="h-full bg-[#76fb91]"
-                    style={{ width: `${Math.max(2, progressPct)}%` }}
-                  />
-                  <div
-                    className="absolute top-0 bottom-0 w-1.5 bg-black"
-                    style={{ left: `calc(${progressPct}% - 3px)` }}
-                  />
-                </div>
+                <input type="range" min={0} max={totalBeats} step={0.25}
+                  value={Math.min(totalBeats, playback.currentBeat)}
+                  onChange={(event) => audioEngine.seek(event.currentTarget.valueAsNumber)}
+                  aria-label="播放位置（拍）" />
               </div>
             </div>
           </div>
@@ -933,27 +868,21 @@ export default function App() {
         </div>
       </section>
 
-      {isCompact && (
-        <div className="flex shrink-0 gap-1 px-3 pb-2">
-          {VIEW_TAB_ITEMS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setActiveTab(item.id)}
-              className={`flex-1 rounded-[10px] border px-1.5 py-1.5 text-[11px] font-medium transition ${
-                activeTab === item.id
-                  ? 'border-[#76fb91] bg-[#76fb91] text-black shadow-[0_2px_8px_rgba(118,251,145,0.35)]'
-                  : 'border-[#ececec] bg-white text-[#6b6e74] active:bg-[#f5f5f5]'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      )}
+      <nav className="sonora-score-tabs" aria-label="谱面视图">
+        {VIEW_TAB_ITEMS.map((item) => (
+          <button key={item.id} type="button" aria-pressed={activeTab === item.id}
+            onClick={() => setActiveTab(item.id)}>
+            {item.label}
+          </button>
+        ))}
+        <button type="button" className="sonora-library" disabled={!activeTrack}
+          onClick={() => setPickerTrackId(activeTrack?.id ?? null)}>
+          音色库 <span>{INSTRUMENTS.length}</span>
+        </button>
+      </nav>
 
       {/* ═══════════ Asymmetric 72/28 Bento Workspace ═══════════ */}
-      <div className="flex min-h-0 flex-1 gap-3.5 overflow-hidden px-4 pb-3.5">
+      <div className="sonora-workspace flex min-h-0 flex-1 gap-3 overflow-hidden px-4 pb-3">
         {isCompact && mobilePanelOpen && (
           <div
             className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[1px]"
@@ -963,24 +892,29 @@ export default function App() {
         )}
         {/* Left 72%: Live Instrument Stage + Chord Strip + Main Score Bento Card + Virtual Deck */}
         <main className="relative flex min-w-0 flex-1 flex-col gap-2.5 overflow-hidden">
-          <LiveInstrumentStage
-            summary={liveInstrumentSummary}
-            selectedTrackId={activeTrack?.id}
-            isPlaying={playback.isPlaying}
-            onSelectTrack={setSelectedTrackId}
-            onOpenInstrumentPicker={(trackId) => {
-              setSelectedTrackId(trackId);
-              setPickerTrackId(trackId);
-            }}
-          />
+          <details className="sonora-monitor">
+            <summary>演奏监看 <span>在奏乐器与和弦</span></summary>
+            <div className="sonora-monitor-content">
+              <LiveInstrumentStage
+                summary={liveInstrumentSummary}
+                selectedTrackId={activeTrack?.id}
+                isPlaying={playback.isPlaying}
+                onSelectTrack={setSelectedTrackId}
+                onOpenInstrumentPicker={(trackId) => {
+                  setSelectedTrackId(trackId);
+                  setPickerTrackId(trackId);
+                }}
+              />
 
-          <ChordStrip
-            segments={chordSegments}
-            beatsPerMeasure={measureBeats}
-            currentBeat={playback.currentBeat}
-            isPlaying={playback.isPlaying}
-            onSeek={(beat) => audioEngine.seek(beat)}
-          />
+              <ChordStrip
+                segments={chordSegments}
+                beatsPerMeasure={measureBeats}
+                currentBeat={playback.currentBeat}
+                isPlaying={playback.isPlaying}
+                onSeek={(beat) => audioEngine.seek(beat)}
+              />
+            </div>
+          </details>
 
           <div className="syn-card min-h-0 flex-1 overflow-hidden">
             {activeTab === 'pianoroll' && (
@@ -1030,6 +964,7 @@ export default function App() {
 
           <VirtualInstrumentDeck
             track={activeTrack}
+            compact={isCompact}
             keySignature={project.keySignature}
             activePlaybackMidis={activeDeckMidis}
             isRecording={isRecording}
@@ -1469,17 +1404,28 @@ export default function App() {
           )}
         </aside>
 
-        {isCompact && !mobilePanelOpen && (
-          <button
-            type="button"
-            onClick={() => setMobilePanelOpen(true)}
-            className="fixed right-4 bottom-[92px] z-40 flex h-11 w-11 items-center justify-center rounded-full bg-[#0a0a0a] text-[#76fb91] shadow-[var(--shadow-float)] active:scale-95"
-            aria-label="打开混音台"
-          >
-            <SlidersHorizontal className="h-4 w-4" />
-          </button>
-        )}
       </div>
+
+      {isCompact && (
+        <footer className="sonora-mobile-transport" aria-label="播放控制">
+          <button type="button" className="sonora-primary"
+            onClick={() => (playback.isPlaying ? audioEngine.pause() : audioEngine.play())}
+            aria-label={playback.isPlaying ? '暂停' : '播放'}>
+            {playback.isPlaying ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
+          </button>
+          <button type="button" onClick={() => audioEngine.stop()} aria-label="停止并回到开头">
+            <Square size={15} aria-hidden="true" />
+          </button>
+          <button type="button" onClick={() => setLoop(v => !v)} aria-label="循环播放" aria-pressed={loop}>
+            <Repeat size={16} aria-hidden="true" />
+          </button>
+          <span className="font-mono-num">{formatBeatPosition(playback.currentBeat, project.timeSignature.numerator || 4)}</span>
+          <button type="button" onClick={() => setMobilePanelOpen(v => !v)} aria-expanded={mobilePanelOpen}
+            aria-label={mobilePanelOpen ? '关闭混音台' : '打开混音台'}>
+            <SlidersHorizontal size={16} aria-hidden="true" /> 混音
+          </button>
+        </footer>
+      )}
 
       {/* Modals */}
       <InstrumentPickerModal
@@ -1516,7 +1462,7 @@ export default function App() {
 
       {/* Crisp Floating Toast */}
       {toast && (
-        <div className="pointer-events-none fixed right-5 bottom-5 z-50 flex items-center gap-2 rounded-full bg-black px-4 py-2 text-xs font-medium text-white shadow-xl">
+        <div role="status" className="sonora-toast pointer-events-none fixed right-5 bottom-5 z-50 flex items-center gap-2 rounded-full bg-black px-4 py-2 text-xs font-medium text-white shadow-xl">
           <span className="h-2 w-2 rounded-full bg-[#76fb91]" />
           <span>{toast}</span>
         </div>
